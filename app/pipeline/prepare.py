@@ -1,7 +1,8 @@
 from dataclasses import dataclass, field
 from typing import BinaryIO
 
-from app.pipeline.derived import Chunk, DerivedCache, VadBackend
+from app.observability.tracing import span
+from app.pipeline.derived import Chunk, DerivedCache, VadBackend, pack_chunks
 from app.pipeline.run_config import RunConfig
 from app.storage.base import StorageBackend
 
@@ -11,6 +12,7 @@ class Prepared:
     sample_rate: int
     chunks: list[Chunk]
     cache_hits: dict[str, bool] = field(default_factory=dict)  # {"resampled": True, "chunks": False} (profiling)
+    segments: list[Chunk] | None = None  # the plan before packing (= chunks when pack_segments is off)
 
 
 def _default_vad_backends(device: str = "cpu") -> dict[str, VadBackend]:
@@ -37,6 +39,11 @@ class AudioPreparer:
     def prepare(self, source_key: str, checksum: str, cfg: RunConfig) -> tuple[BinaryIO, Prepared]:
         sr = cfg.audio.sample_rate
         hits: dict[str, bool] = {}
-        chunks = self.cache.chunks(source_key, checksum, cfg.chunking, sr, self.vad_backends, hits=hits)
+        segments = self.cache.chunks(source_key, checksum, cfg.chunking, sr, self.vad_backends, hits=hits)
+        chunks = segments
+        if cfg.chunking.pack_segments:
+            with span("chunk.pack", before=len(segments)) as a:
+                chunks = pack_chunks(segments, cfg.chunking.max_chunk_s)
+                a["after"] = len(chunks)
         stream = self.cache.resampled(source_key, checksum, sr, hits=hits)
-        return stream, Prepared(sr, chunks, hits)
+        return stream, Prepared(sr, chunks, hits, segments)

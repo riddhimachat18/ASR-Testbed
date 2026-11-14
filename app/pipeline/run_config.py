@@ -7,6 +7,9 @@ Rules that make results reproducible:
   * Settings that cannot apply are rejected (e.g. overlap with VAD chunking), so two equivalent configs cannot
     hash differently.
   * config_hash identifies model_version + resolved config: the leaderboard groups on it.
+  * Settings added later whose default reproduces the old behaviour are HASH-NEUTRAL (HASH_NEUTRAL below): at
+    that default they are left out of the stored config, so every existing config keeps its hash and its finished
+    runs stay comparable and reusable. Set to anything else, they are stored and change the hash.
 """
 import hashlib
 import json
@@ -36,6 +39,10 @@ class ChunkingConfig(Strict):
     max_chunk_s: float = Field(30.0, gt=1, le=60)  # also the forced-cut fallback for VAD chunking
     overlap_s: float = Field(0.0, ge=0)            # fixed windows only
     vad: VadConfig | None = None                   # VAD chunking only
+    # Part I: pack consecutive VAD segments into windows of up to max_chunk_s (the silence between them stays in).
+    # Whisper encodes a fixed 30 s window whatever the chunk length, so fewer, fuller windows mean fewer encoder
+    # passes. Off = one window per speech segment (the behaviour before Part I). Hash-neutral when off.
+    pack_segments: bool = False
 
     @model_validator(mode="after")
     def _consistent(self):
@@ -47,6 +54,8 @@ class ChunkingConfig(Strict):
         else:
             if self.vad is not None:
                 raise ValueError("vad settings apply only to strategy 'vad'")
+            if self.pack_segments:
+                raise ValueError("pack_segments applies only to strategy 'vad'")
             if self.overlap_s >= self.max_chunk_s / 2:
                 raise ValueError("overlap_s must be less than half of max_chunk_s")
         return self
@@ -71,6 +80,24 @@ class RunConfig(Strict):
 
 class NoOptions(Strict):
     """Options model for wrappers that declare none: any option is rejected."""
+
+
+# (path in the resolved config, value that reproduces the behaviour from before the setting existed)
+HASH_NEUTRAL: tuple[tuple[tuple[str, ...], Any], ...] = (
+    (("chunking", "pack_segments"), False),
+)
+
+
+def strip_hash_neutral(resolved: dict) -> dict:
+    for path, neutral in HASH_NEUTRAL:
+        node = resolved
+        for key in path[:-1]:
+            node = node.get(key) if isinstance(node, dict) else None
+            if node is None:
+                break
+        if isinstance(node, dict) and path[-1] in node and node[path[-1]] == neutral:
+            del node[path[-1]]
+    return resolved
 
 
 def config_hash(model_version: str, resolved: dict) -> str:
@@ -102,5 +129,5 @@ def resolve_run_config(model_version: str, raw: dict, options_model: type[BaseMo
         cfg.model_options = options_model.model_validate(cfg.model_options).model_dump(mode="json")
     except ValidationError as e:
         raise ConfigInvalid(_errors(e, ("model_options",))) from e
-    resolved = cfg.model_dump(mode="json")
+    resolved = strip_hash_neutral(cfg.model_dump(mode="json"))
     return resolved, config_hash(model_version, resolved)

@@ -99,6 +99,23 @@ def plan_vad_chunks(segments: list[tuple[float, float]], max_chunk_s: float) -> 
     return chunks
 
 
+def pack_chunks(chunks: list[Chunk], max_chunk_s: float) -> list[Chunk]:
+    """Merge consecutive chunks into windows no longer than max_chunk_s, keeping the audio between them.
+    A chunk that alone reaches max_chunk_s (a force-cut piece) stays on its own. Pure: same input, same windows."""
+    out: list[Chunk] = []
+    cur: Chunk | None = None
+    for c in sorted(chunks, key=lambda c: c.start):
+        if cur is not None and c.end - cur.start <= max_chunk_s + 1e-9:
+            cur = Chunk(cur.start, c.end)
+        else:
+            if cur is not None:
+                out.append(cur)
+            cur = c
+    if cur is not None:
+        out.append(cur)
+    return out
+
+
 class DerivedCache:
     def __init__(self, storage: StorageBackend):
         self.storage = storage
@@ -156,7 +173,9 @@ class DerivedCache:
             backend = (vad_backends or {}).get(chunking.vad.backend)
             if backend is None:
                 raise VadUnavailable(f"VAD backend '{chunking.vad.backend}' is not available")
-        params = {"sample_rate": sample_rate, "chunking": chunking.model_dump(mode="json"),
+        # pack_segments is applied after the cache (pack_chunks), so it is not part of the key: packed and unpacked
+        # runs share one VAD result per file.
+        params = {"sample_rate": sample_rate, "chunking": chunking.model_dump(mode="json", exclude={"pack_segments"}),
                   "vad_version": backend.version if backend else None,
                   "algo": CHUNK_ALGO_VERSION, "resample_algo": RESAMPLE_ALGO_VERSION}
         key = derived_key(checksum, "chunks", params, "json")

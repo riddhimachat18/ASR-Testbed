@@ -140,7 +140,8 @@ class RunProcessor:
                 return
             t = time.perf_counter()
             with self.preparer.cache.resampled(storage_key, checksum, prepared.sample_rate) as wav:
-                feats = features_from_wav(wav, [(c.start, c.end) for c in prepared.chunks],
+                plan = prepared.segments if prepared.segments is not None else prepared.chunks
+                feats = features_from_wav(wav, [(c.start, c.end) for c in plan],
                                           vad=cfg.chunking.strategy == "vad")
             feats["extra"]["compute_ms"] = round((time.perf_counter() - t) * 1000.0, 2)
             repo.upsert(audio_id, feats)

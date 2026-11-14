@@ -271,3 +271,20 @@ def test_run_fails_cleanly_when_the_vad_backend_is_missing(client, make_user):
     _, key = make_user("alice")
     r = _wait_done(client, key, _post(client, key, wav_bytes(5, 8000), model_version="stub-prepared").json()["run_id"])
     assert r["status"] == "failed" and "VAD backend 'silero' is not available" in r["error"]
+
+
+# ── Part I: packing VAD segments into fuller windows ─────────────────────────
+def test_pack_chunks_merges_up_to_the_window_and_keeps_gaps():
+    from app.pipeline.derived import Chunk, pack_chunks
+    segs = [Chunk(0.5, 2.0), Chunk(2.4, 5.0), Chunk(9.0, 12.0), Chunk(25.0, 31.0), Chunk(40.0, 70.0), Chunk(70.0, 71.0)]
+    assert pack_chunks(segs, 30.0) == [Chunk(0.5, 12.0), Chunk(25.0, 31.0), Chunk(40.0, 70.0), Chunk(70.0, 71.0)]
+    assert pack_chunks([], 30.0) == []
+    assert pack_chunks(segs, 30.0) == pack_chunks(list(reversed(segs)), 30.0)   # order-independent, pure
+
+
+def test_packing_shares_the_cached_vad_result():
+    """pack_segments is applied after the cache, so the chunk-list key does not change with it."""
+    from app.pipeline.run_config import ChunkingConfig
+    a = ChunkingConfig().model_dump(mode="json", exclude={"pack_segments"})
+    b = ChunkingConfig(pack_segments=True).model_dump(mode="json", exclude={"pack_segments"})
+    assert a == b

@@ -45,7 +45,12 @@ Design decisions
   method, that span is simply missing (and a warning is logged), never an error.
 
 * Chunk slicing and stitching
-  We seek to each chunk's sample range and pass a WAV slice to faster-whisper, so one chunk is in memory at a time.
+  We seek to each chunk's sample range and read it as a float32 array, so one chunk is in memory at a time. At
+  16 kHz the array goes to faster-whisper directly (Part I). Before, each slice was re-encoded as WAV bytes that
+  faster-whisper decoded again with PyAV: 3 to 9% of processing time for a bit-identical array (checked: the
+  PyAV decode of our PCM_16 slice equals soundfile's float32 read exactly), so transcripts do not change and no
+  setting or hash is involved. At other sample rates the WAV path stays, because faster-whisper assumes 16 kHz
+  for arrays and resamples only what it decodes itself.
   Chunk transcripts are joined with a single space. VAD chunks do not overlap, so no de-duplication is needed.
 """
 from __future__ import annotations
@@ -210,16 +215,28 @@ def instrument_model(model):
     return model
 
 
+WHISPER_SAMPLE_RATE = 16000  # faster-whisper takes arrays only at this rate
+
+
+def _read_chunk_array(wav_stream: BinaryIO, start_s: float | None, end_s: float | None, sample_rate: int):
+    """One time slice (or, with start_s None, the whole stream) of an open WAV stream as a float32 mono array."""
+    import soundfile as sf
+
+    wav_stream.seek(0)
+    with sf.SoundFile(wav_stream) as f:
+        if start_s is None:
+            data = f.read(dtype="float32", always_2d=False)
+        else:
+            f.seek(int(start_s * sample_rate))
+            data = f.read(max(1, int((end_s - start_s) * sample_rate)), dtype="float32", always_2d=False)
+    return data.mean(axis=1) if data.ndim > 1 else data
+
+
 def _read_chunk_bytes(wav_stream: BinaryIO, start_s: float, end_s: float, sample_rate: int) -> bytes:
     """One time slice of an open WAV stream, returned as WAV bytes at the same sample rate."""
     import soundfile as sf
 
-    start_frame = int(start_s * sample_rate)
-    n_frames = max(1, int((end_s - start_s) * sample_rate))
-    wav_stream.seek(0)
-    with sf.SoundFile(wav_stream) as f:
-        f.seek(start_frame)
-        data = f.read(n_frames, dtype="float32", always_2d=False)
+    data = _read_chunk_array(wav_stream, start_s, end_s, sample_rate)
     buf = io.BytesIO()
     with sf.SoundFile(buf, mode="w", samplerate=sample_rate, channels=1, subtype="PCM_16", format="WAV") as out:
         out.write(data)
@@ -270,26 +287,39 @@ class FasterWhisperWrapper(ModelWrapper):
         chunks = prepared.chunks if prepared else None
         stats = {"segments": 0, "fallback_segments": 0}
 
+        as_array = sample_rate == WHISPER_SAMPLE_RATE
+
+        def piece(start, end):
+            if as_array:
+                return _read_chunk_array(audio, start, end, sample_rate)
+            if start is None:
+                audio.seek(0)
+                return audio
+            return io.BytesIO(_read_chunk_bytes(audio, start, end, sample_rate))
+
         if not chunks:  # no chunk plan (or an empty one): transcribe the whole file in one shot
-            audio.seek(0)
             with span("chunk", index=0, whole_file=True):
-                parts = [self._transcribe_stream(model, audio, kwargs, base_temperature, stats)]
+                with span("chunk.slice", array=as_array):
+                    src = piece(None, None)
+                parts = [self._transcribe_stream(model, src, kwargs, base_temperature, stats)]
         else:
             parts = []
             for i, chunk in enumerate(chunks):
                 with span("chunk", index=i, start_s=chunk.start, end_s=chunk.end,
                           audio_s=round(chunk.end - chunk.start, 3)):
-                    with span("chunk.slice"):
-                        chunk_buf = io.BytesIO(_read_chunk_bytes(audio, chunk.start, chunk.end, sample_rate))
-                    parts.append(self._transcribe_stream(model, chunk_buf, kwargs, base_temperature, stats))
+                    with span("chunk.slice", array=as_array):
+                        src = piece(chunk.start, chunk.end)
+                    parts.append(self._transcribe_stream(model, src, kwargs, base_temperature, stats))
         text = " ".join(p for p in parts if p)
         self.last_stats = {**stats, **output_stats(text)}  # one wrapper instance per run (registry.get)
         return text
 
     @staticmethod
-    def _transcribe_stream(model, stream: BinaryIO, kwargs: dict, base_temperature: float, stats: dict) -> str:
-        stream.seek(0)
-        segments, _info = model.transcribe(stream, **kwargs)
+    def _transcribe_stream(model, src, kwargs: dict, base_temperature: float, stats: dict) -> str:
+        """src: a float32 array at 16 kHz, or a WAV stream (other sample rates)."""
+        if hasattr(src, "seek"):
+            src.seek(0)
+        segments, _info = model.transcribe(src, **kwargs)
         texts = []
         for seg in segments:
             stats["segments"] += 1

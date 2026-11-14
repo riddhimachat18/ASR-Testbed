@@ -6,7 +6,7 @@ import pytest
 from app.config import Settings
 from app.db.models import Audio, ReferenceTranscript, RunStatus, TranscriptionRun
 from app.pipeline.model_wrapper import StubOptions
-from app.pipeline.run_config import (ConfigInvalid, NoOptions, RunConfig, config_hash,
+from app.pipeline.run_config import (strip_hash_neutral, ConfigInvalid, NoOptions, RunConfig, config_hash,
                                      resolve_run_config)
 from tests.conftest import make_wav
 
@@ -92,7 +92,20 @@ def test_model_options_are_validated_per_model():
 
 def test_runconfig_roundtrips_through_storage():
     resolved, _ = resolve({"decoding": {"beam_size": 3}})
-    assert RunConfig.model_validate(resolved).model_dump(mode="json") == resolved   # stored form re-validates
+    again = strip_hash_neutral(RunConfig.model_validate(resolved).model_dump(mode="json"))
+    assert again == resolved   # stored form re-validates (hash-neutral defaults are left out of both)
+
+
+def test_hash_neutral_settings_keep_old_hashes_until_used():
+    """pack_segments (Part I) at its default is not stored, so every existing config keeps its hash."""
+    plain, h = resolve({})
+    assert "pack_segments" not in plain["chunking"]
+    assert resolve({"chunking": {"pack_segments": False}})[1] == h
+    packed, h2 = resolve({"chunking": {"pack_segments": True}})
+    assert packed["chunking"]["pack_segments"] is True and h2 != h
+    assert RunConfig.model_validate(plain).chunking.pack_segments is False
+    with pytest.raises(ConfigInvalid):
+        resolve({"chunking": {"strategy": "fixed", "pack_segments": True}})
 
 
 # ---------------- through the API ----------------

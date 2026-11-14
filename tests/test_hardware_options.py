@@ -96,6 +96,7 @@ class _FakeModel:
 
     def transcribe(self, stream, **kw):
         self.calls.append(kw)
+        self.inputs = getattr(self, "inputs", []) + [stream]
         return list(self.segments), None
 
 
@@ -171,3 +172,19 @@ def test_each_chunk_is_transcribed_and_stitched(fake):
     prepared = Prepared(16000, [Chunk(0.0, 0.5), Chunk(0.5, 1.0)])
     text = fw.FasterWhisperWrapper("tiny").transcribe(io.BytesIO(wav_bytes(1, 16000)), RunConfig(), prepared)
     assert text == "hello hello" and len(model.calls) == 2
+
+
+def test_16k_audio_goes_to_faster_whisper_as_an_array_other_rates_as_wav(fake):
+    """Part I: no WAV re-encode + PyAV decode at 16 kHz (bit-identical input); 8 kHz keeps the WAV path."""
+    import numpy as np
+    from app.pipeline.derived import Chunk
+    from app.pipeline.prepare import Prepared
+    model, _ = fake
+    w = fw.FasterWhisperWrapper("tiny")
+    cfg = RunConfig.model_validate({"model_options": {"device": "cpu", "compute_type": "int8"}})
+    w.transcribe(io.BytesIO(wav_bytes(2, 16000)), cfg, Prepared(16000, [Chunk(0.0, 1.0), Chunk(1.0, 2.0)]))
+    assert all(isinstance(x, np.ndarray) and x.dtype == np.float32 for x in model.inputs)
+    assert [len(x) for x in model.inputs] == [16000, 16000]
+    model.inputs = []
+    w.transcribe(io.BytesIO(wav_bytes(2, 8000)), cfg, Prepared(8000, [Chunk(0.0, 1.0)]))
+    assert hasattr(model.inputs[0], "read")
