@@ -101,6 +101,12 @@ def compare(meta_a: dict, rows_a: dict, meta_b: dict, rows_b: dict, iters: int =
         hits = [u for u in common if longest_repeated_phrase(rows[u].get("transcript") or "") >= PHRASE_LOOP_WORDS]
         return {"files": len(hits), "examples": hits[:5]}
     res["phrase_repeats"] = {"min_words": PHRASE_LOOP_WORDS, "a": phrase_files(rows_a), "b": phrase_files(rows_b)}
+    from app.pipeline.faster_whisper_wrapper import stock_phrases
+
+    def stock_files(rows):
+        hits = [u for u in common if stock_phrases(rows[u].get("transcript") or "")]
+        return {"files": len(hits), "examples": hits[:5]}
+    res["stock_phrases"] = {"a": stock_files(rows_a), "b": stock_files(rows_b)}
     res["speed"] = _speed(meta_a, rows_a, meta_b, rows_b, common, warnings)
     return res
 
@@ -137,6 +143,9 @@ def render(res: dict) -> str:
     if res.get("phrase_repeats"):
         pr = res["phrase_repeats"]
         lines.append(f"| Files repeating a phrase of {pr['min_words']}+ words | {pr['a']['files']} | {pr['b']['files']} |")
+    if res.get("stock_phrases"):
+        sp = res["stock_phrases"]
+        lines.append(f"| Files with a stock hallucination line | {sp['a']['files']} | {sp['b']['files']} |")
     if res.get("speed"):
         sa, sb = res["speed"]["a"], res["speed"]["b"]
         fmt = lambda v: "n/a" if v is None else f"{v:.3f}"  # noqa: E731
@@ -152,6 +161,8 @@ def render(res: dict) -> str:
         lines.append("Largest decreases in B: " + ", ".join(f"{u} ({d})" for u, d in res["most_better_in_b"]))
     if res.get("phrase_repeats", {}).get("b", {}).get("examples"):
         lines.append("Phrase repeats in B: " + ", ".join(res["phrase_repeats"]["b"]["examples"]))
+    if res.get("stock_phrases", {}).get("b", {}).get("examples"):
+        lines.append("Stock lines in B: " + ", ".join(res["stock_phrases"]["b"]["examples"]))
     lines += [f"Warning: {w}" for w in res["warnings"]]
     return "\n".join(lines)
 

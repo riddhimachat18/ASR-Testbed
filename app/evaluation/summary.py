@@ -129,10 +129,11 @@ def summarize(rows: list[dict]) -> dict:
         })
     with_text = [r for r in done if r.get("transcript") is not None]
     if with_text:
-        from app.pipeline.faster_whisper_wrapper import longest_repeated_phrase
+        from app.pipeline.faster_whisper_wrapper import longest_repeated_phrase, stock_phrases
         phrases = [longest_repeated_phrase(r["transcript"]) for r in with_text]
         out["loops"].update({"phrase_repeat_files": sum(p >= PHRASE_LOOP_WORDS for p in phrases),
-                             "repeated_phrase_max": max(phrases)})
+                             "repeated_phrase_max": max(phrases),
+                             "stock_phrase_files": sum(bool(stock_phrases(r["transcript"])) for r in with_text)})
     starts = [_ts(r.get("started_at")) for r in timed if r.get("started_at") is not None]
     ends = [_ts(r["started_at"]) + r["latency"] for r in timed if r.get("started_at") is not None]
     audio_s = sum(r["duration"] for r in done if r.get("duration"))

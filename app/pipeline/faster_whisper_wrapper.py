@@ -365,13 +365,31 @@ def longest_repeated_phrase(text: str) -> int:
     return best
 
 
+# Whisper's stock hallucinations: lines from its subtitle-heavy training data that it emits for near-silence or a
+# faint tail ("I'll see you in the next video" on 121-123852-0002, base, packed, condition_on_previous_text off).
+# Multi-word and specific on purpose, so ordinary speech does not match (no bare "thank you").
+STOCK_PHRASES = (
+    "thanks for watching", "thank you for watching", "thank you so much for watching", "see you in the next video",
+    "see you next time", "please subscribe", "like and subscribe", "dont forget to subscribe",
+    "subscribe to my channel", "subtitles by", "transcribed by", "translated by", "captions by", "amara org",
+    "thank you for listening", "bye bye", "the end of the video",
+)
+
+
+def stock_phrases(text: str) -> list[str]:
+    """The STOCK_PHRASES found in text (case and punctuation ignored, whole words only)."""
+    joined = " " + " ".join(_words(text)) + " "
+    return [p for p in STOCK_PHRASES if f" {p} " in joined]
+
+
 def output_stats(text: str) -> dict:
-    """Reference-free loop signals: output length, the longest run of one word repeated back to back
-    ("North, North, North" has a run of 3), and the longest repeated phrase (longest_repeated_phrase)."""
+    """Reference-free failure signals: output length, the longest run of one word repeated back to back
+    ("North, North, North" has a run of 3), the longest repeated phrase (longest_repeated_phrase) and the number
+    of stock hallucination lines (stock_phrases)."""
     words = _words(text)
     longest = run = 0
     for i, w in enumerate(words):
         run = run + 1 if i and w == words[i - 1] else 1
         longest = max(longest, run)
     return {"output_words": len(words), "longest_repeat": longest,
-            "repeated_phrase": longest_repeated_phrase(text)}
+            "repeated_phrase": longest_repeated_phrase(text), "stock_phrases": len(stock_phrases(text))}

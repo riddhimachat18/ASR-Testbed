@@ -145,7 +145,7 @@ def test_decoder_stats_count_fallbacks_and_loops(monkeypatch):
     w = fw.FasterWhisperWrapper("tiny")
     w.transcribe(io.BytesIO(wav_bytes(1, 16000)), RunConfig(), None)
     assert w.last_stats == {"segments": 2, "fallback_segments": 1, "output_words": 10, "longest_repeat": 5,
-                            "repeated_phrase": 0}
+                            "repeated_phrase": 0, "stock_phrases": 0}
 
 
 @pytest.mark.parametrize("text,longest", [("", 0), ("one", 1), ("the the cat", 2), ("No, no. NO! yes", 3)])
@@ -210,3 +210,13 @@ def test_condition_on_previous_text_is_passed_and_hash_neutral_at_its_default():
     assert h_off != h and cfg_off["model_options"]["condition_on_previous_text"] is False
     assert fw.FasterWhisperWrapper.decode_kwargs(RunConfig.model_validate(cfg_off))["condition_on_previous_text"] is False
     assert fw.FasterWhisperWrapper.decode_kwargs(RunConfig.model_validate({}))["condition_on_previous_text"] is True
+
+
+def test_stock_hallucination_lines_are_found_but_ordinary_speech_is_not():
+    from app.pipeline.faster_whisper_wrapper import output_stats, stock_phrases
+    tail = "as soon as think the place where he would be. I'll see you in the next video."
+    assert stock_phrases(tail) == ["see you in the next video"]
+    assert stock_phrases("Thanks for watching!") == ["thanks for watching"]
+    assert stock_phrases("thank you, sir, for watching over her") == []          # words apart: no match
+    assert stock_phrases("he subscribed to the paper") == []                     # whole words only
+    assert output_stats(tail)["stock_phrases"] == 1

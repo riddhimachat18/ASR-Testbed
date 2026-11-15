@@ -27,7 +27,7 @@ from sqlalchemy import func, select
 from app.db.models import (Audio, AudioFeatures, Dataset, ReferenceTranscript, RunStatus, StageEvent,
                            TranscriptionRun as Run)
 from app.observability.tracing import self_times, stage_category
-from app.pipeline.faster_whisper_wrapper import longest_repeated_phrase
+from app.pipeline.faster_whisper_wrapper import longest_repeated_phrase, stock_phrases
 
 FEATURE_COLS = ("duration_s", "rms_dbfs", "peak_dbfs", "clip_ratio", "speech_ratio", "n_speech_segments", "snr_db",
                 "spectral_centroid_hz", "n_chunks", "padding_ratio")
@@ -324,6 +324,7 @@ class DashboardData:
             _row_from_profile(row, profile)
             if row.get("repeated_phrase") is None and text:
                 row["repeated_phrase"] = longest_repeated_phrase(text)
+            row["stock_phrases"] = len(stock_phrases(text)) if text else None
             ev = aggregate_run_events(events.get(rid, []))
             if ev:
                 row.update(ev)
@@ -350,6 +351,7 @@ class DashboardData:
             _row_from_profile(row, r.get("profile"))
             if row.get("repeated_phrase") is None and r.get("transcript"):
                 row["repeated_phrase"] = longest_repeated_phrase(r["transcript"])
+            row["stock_phrases"] = len(stock_phrases(r["transcript"])) if r.get("transcript") else None
             row.update({f"f_{k}": v for k, v in (feats.get(r.get("utt_id")) or {}).items()})
             out.append(row)
         return out
