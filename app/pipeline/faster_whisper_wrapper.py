@@ -88,6 +88,10 @@ class FasterWhisperOptions(Strict):
     # ("an antipathy, an antipathy"). Re-check on domain audio: it can also block long digit runs ("0 0 0 0").
     no_repeat_ngram_size: int = Field(3, ge=0, le=10)
     repetition_penalty: float = Field(1.0, ge=1.0, le=2.0)  # deterministic loop guard; 1.0 = off
+    # Part I: faster-whisper decodes a window, then decodes the remainder again with the text so far as a prompt.
+    # On a quiet, unclear ending the model can copy that prompt (a phrase loop: 121-123852-0002 on base, packed).
+    # False gives every pass an empty prompt. Default True = faster-whisper's default; hash-neutral at True.
+    condition_on_previous_text: bool = True
 
     @model_validator(mode="after")
     def _valid_combination(self):
@@ -273,6 +277,7 @@ class FasterWhisperWrapper(ModelWrapper):
                 "temperature": temperature,
                 "no_repeat_ngram_size": int(opts.get("no_repeat_ngram_size", 0)),
                 "repetition_penalty": float(opts.get("repetition_penalty", 1.0)),
+                "condition_on_previous_text": bool(opts.get("condition_on_previous_text", True)),
                 "vad_filter": False,  # our own VAD chunking runs upstream
                 "word_timestamps": False}
 
@@ -330,13 +335,43 @@ class FasterWhisperWrapper(ModelWrapper):
         return " ".join(texts)
 
 
+PHRASE_MIN_WORDS = 4  # a repeated stretch shorter than this is normal speech ("an antipathy, an antipathy")
+
+
+def _words(text: str) -> list[str]:
+    words = ["".join(ch for ch in w.lower() if ch.isalnum()) for w in (text or "").split()]
+    return [w for w in words if w]
+
+
+def longest_repeated_phrase(text: str) -> int:
+    """Length in words of the longest stretch that occurs twice without overlapping (case and punctuation
+    ignored), or 0 if none reaches PHRASE_MIN_WORDS. Catches phrase loops that the single-word count misses:
+    "No matter then, although my foot did stand ... No matter then, although my foot did stand" scores 7.
+    If a k-word stretch repeats, so does every shorter one inside it, so k grows until no repeat is found."""
+    words = _words(text)
+    best, k = 0, PHRASE_MIN_WORDS
+    while 2 * k <= len(words):
+        first: dict[tuple, int] = {}
+        found = False
+        for i in range(len(words) - k + 1):
+            gram = tuple(words[i:i + k])
+            j = first.setdefault(gram, i)
+            if i - j >= k:
+                found = True
+                break
+        if not found:
+            break
+        best, k = k, k + 1
+    return best
+
+
 def output_stats(text: str) -> dict:
-    """Reference-free loop signal: output length and the longest run of one word repeated back to back
-    (case and punctuation ignored). "North, North, North" has a run of 3."""
-    words = ["".join(ch for ch in w.lower() if ch.isalnum()) for w in text.split()]
-    words = [w for w in words if w]
+    """Reference-free loop signals: output length, the longest run of one word repeated back to back
+    ("North, North, North" has a run of 3), and the longest repeated phrase (longest_repeated_phrase)."""
+    words = _words(text)
     longest = run = 0
     for i, w in enumerate(words):
         run = run + 1 if i and w == words[i - 1] else 1
         longest = max(longest, run)
-    return {"output_words": len(words), "longest_repeat": longest}
+    return {"output_words": len(words), "longest_repeat": longest,
+            "repeated_phrase": longest_repeated_phrase(text)}

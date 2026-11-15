@@ -27,6 +27,7 @@ from sqlalchemy import func, select
 from app.db.models import (Audio, AudioFeatures, Dataset, ReferenceTranscript, RunStatus, StageEvent,
                            TranscriptionRun as Run)
 from app.observability.tracing import self_times, stage_category
+from app.pipeline.faster_whisper_wrapper import longest_repeated_phrase
 
 FEATURE_COLS = ("duration_s", "rms_dbfs", "peak_dbfs", "clip_ratio", "speech_ratio", "n_speech_segments", "snr_db",
                 "spectral_centroid_hz", "n_chunks", "padding_ratio")
@@ -75,7 +76,8 @@ def _row_from_profile(row: dict, profile: dict | None) -> None:
     row.update(prepare_s=t.get("prepare_s"), inference_s=t.get("inference_s"), score_s=t.get("score_s"),
                total_s=t.get("total_s"), n_chunks=p.get("n_chunks"), segments=dec.get("segments"),
                fallback_segments=dec.get("fallback_segments"), output_words=dec.get("output_words"),
-               longest_repeat=dec.get("longest_repeat"), stages=p.get("stages"),
+               longest_repeat=dec.get("longest_repeat"), repeated_phrase=dec.get("repeated_phrase"),
+               stages=p.get("stages"),
                cache_hits=p.get("cache_hits"), peak_rss_mb=((p.get("runtime") or {}).get("peak_rss_mb")))
 
 
@@ -294,7 +296,7 @@ class DashboardData:
 
     def _db_rows(self, model, h, norm, dataset, group_key) -> list[dict]:
         q = (select(Run.id, Run.status, Run.wer, Run.metrics, Run.latency, Run.profile, Run.config, Run.started_at,
-                    Audio.id, Audio.external_id, Audio.duration)
+                    Audio.id, Audio.external_id, Audio.duration, Run.transcript)
              .join(Audio, Audio.id == Run.audio_id).outerjoin(Dataset, Dataset.id == Audio.dataset_id)
              .where(Run.model_version == model))
         q = q.where(Run.config_hash.is_(None) if h is None else Run.config_hash == h)
@@ -312,7 +314,7 @@ class DashboardData:
                     events[e[0]].append({"attempt": e[1], "seq": e[2], "parent_seq": e[3], "stage": e[4],
                                          "duration_ms": e[5], "attrs": e[6]})
             s.rollback()
-        for rid, status, wer, metrics, latency, profile, config, started, audio_id, utt, dur in items:
+        for rid, status, wer, metrics, latency, profile, config, started, audio_id, utt, dur, text in items:
             m = metrics or {}
             row = {"id": rid, "group": group_key, "utt": utt or audio_id[:8], "status": status.value, "wer": _r(wer),
                    "ref_words": m.get("ref_words"),
@@ -320,6 +322,8 @@ class DashboardData:
                    if m.get("ref_words") is not None else None,
                    "latency_s": _r(latency), "duration_s": dur, "started_at": _iso(started)}
             _row_from_profile(row, profile)
+            if row.get("repeated_phrase") is None and text:
+                row["repeated_phrase"] = longest_repeated_phrase(text)
             ev = aggregate_run_events(events.get(rid, []))
             if ev:
                 row.update(ev)
@@ -344,6 +348,8 @@ class DashboardData:
                    "latency_s": _r(r.get("latency_s")), "duration_s": r.get("duration_s"),
                    "started_at": r.get("started_at")}
             _row_from_profile(row, r.get("profile"))
+            if row.get("repeated_phrase") is None and r.get("transcript"):
+                row["repeated_phrase"] = longest_repeated_phrase(r["transcript"])
             row.update({f"f_{k}": v for k, v in (feats.get(r.get("utt_id")) or {}).items()})
             out.append(row)
         return out

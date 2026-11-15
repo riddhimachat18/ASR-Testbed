@@ -85,6 +85,7 @@ class NoOptions(Strict):
 # (path in the resolved config, value that reproduces the behaviour from before the setting existed)
 HASH_NEUTRAL: tuple[tuple[tuple[str, ...], Any], ...] = (
     (("chunking", "pack_segments"), False),
+    (("model_options", "condition_on_previous_text"), True),
 )
 
 

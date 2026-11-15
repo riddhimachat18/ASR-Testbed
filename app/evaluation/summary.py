@@ -20,6 +20,9 @@ from datetime import datetime, timezone
 
 STAGES = ("prepare_s", "inference_s", "score_s")
 LOOP_REPEAT = 4  # a word repeated this many times back to back counts as a loop
+# A repeated phrase (app/pipeline/faster_whisper_wrapper.longest_repeated_phrase) of at least this many words:
+# computed from the transcript, so it also covers runs made before the decoder recorded it.
+PHRASE_LOOP_WORDS = 6
 _ERR_KEYS = ("word_substitutions", "word_deletions", "word_insertions")
 _CHAR_ERR_KEYS = ("char_substitutions", "char_deletions", "char_insertions")
 
@@ -124,6 +127,12 @@ def summarize(rows: list[dict]) -> dict:
             "fallback_files": sum(d.get("fallback_segments", 0) > 0 for d in decoded),
             "fallback_rate": round(sum(d.get("fallback_segments", 0) for d in decoded) / segs, 4) if segs else None,
         })
+    with_text = [r for r in done if r.get("transcript") is not None]
+    if with_text:
+        from app.pipeline.faster_whisper_wrapper import longest_repeated_phrase
+        phrases = [longest_repeated_phrase(r["transcript"]) for r in with_text]
+        out["loops"].update({"phrase_repeat_files": sum(p >= PHRASE_LOOP_WORDS for p in phrases),
+                             "repeated_phrase_max": max(phrases)})
     starts = [_ts(r.get("started_at")) for r in timed if r.get("started_at") is not None]
     ends = [_ts(r["started_at"]) + r["latency"] for r in timed if r.get("started_at") is not None]
     audio_s = sum(r["duration"] for r in done if r.get("duration"))

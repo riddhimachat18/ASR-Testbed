@@ -94,6 +94,13 @@ def compare(meta_a: dict, rows_a: dict, meta_b: dict, rows_b: dict, iters: int =
         "most_better_in_b": [(u, d) for d, u in sorted(per_file)[:10] if d < 0],
         "warnings": warnings,
     }
+    from app.evaluation.summary import PHRASE_LOOP_WORDS
+    from app.pipeline.faster_whisper_wrapper import longest_repeated_phrase
+
+    def phrase_files(rows):
+        hits = [u for u in common if longest_repeated_phrase(rows[u].get("transcript") or "") >= PHRASE_LOOP_WORDS]
+        return {"files": len(hits), "examples": hits[:5]}
+    res["phrase_repeats"] = {"min_words": PHRASE_LOOP_WORDS, "a": phrase_files(rows_a), "b": phrase_files(rows_b)}
     res["speed"] = _speed(meta_a, rows_a, meta_b, rows_b, common, warnings)
     return res
 
@@ -127,6 +134,9 @@ def render(res: dict) -> str:
         f"| WER ({res['normalization']}, {res['files']} paired files) | {res['wer_a']:.2%} | {res['wer_b']:.2%} |",
         *(f"| {k.replace('word_', '').capitalize()} | {res['errors_a'][k]} | {res['errors_b'][k]} |" for k in ERR),
     ]
+    if res.get("phrase_repeats"):
+        pr = res["phrase_repeats"]
+        lines.append(f"| Files repeating a phrase of {pr['min_words']}+ words | {pr['a']['files']} | {pr['b']['files']} |")
     if res.get("speed"):
         sa, sb = res["speed"]["a"], res["speed"]["b"]
         fmt = lambda v: "n/a" if v is None else f"{v:.3f}"  # noqa: E731
@@ -140,6 +150,8 @@ def render(res: dict) -> str:
         lines.append("Largest increases in B: " + ", ".join(f"{u} (+{d})" for u, d in res["most_worse_in_b"]))
     if res["most_better_in_b"]:
         lines.append("Largest decreases in B: " + ", ".join(f"{u} ({d})" for u, d in res["most_better_in_b"]))
+    if res.get("phrase_repeats", {}).get("b", {}).get("examples"):
+        lines.append("Phrase repeats in B: " + ", ".join(res["phrase_repeats"]["b"]["examples"]))
     lines += [f"Warning: {w}" for w in res["warnings"]]
     return "\n".join(lines)
 

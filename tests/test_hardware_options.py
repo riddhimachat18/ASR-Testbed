@@ -144,7 +144,8 @@ def test_decoder_stats_count_fallbacks_and_loops(monkeypatch):
     monkeypatch.setattr(fw, "_get_model", lambda *a: looping)
     w = fw.FasterWhisperWrapper("tiny")
     w.transcribe(io.BytesIO(wav_bytes(1, 16000)), RunConfig(), None)
-    assert w.last_stats == {"segments": 2, "fallback_segments": 1, "output_words": 10, "longest_repeat": 5}
+    assert w.last_stats == {"segments": 2, "fallback_segments": 1, "output_words": 10, "longest_repeat": 5,
+                            "repeated_phrase": 0}
 
 
 @pytest.mark.parametrize("text,longest", [("", 0), ("one", 1), ("the the cat", 2), ("No, no. NO! yes", 3)])
@@ -188,3 +189,24 @@ def test_16k_audio_goes_to_faster_whisper_as_an_array_other_rates_as_wav(fake):
     model.inputs = []
     w.transcribe(io.BytesIO(wav_bytes(2, 8000)), cfg, Prepared(8000, [Chunk(0.0, 1.0)]))
     assert hasattr(model.inputs[0], "read")
+
+
+def test_phrase_loops_are_detected_but_short_natural_repeats_are_not():
+    from app.pipeline.faster_whisper_wrapper import longest_repeated_phrase, output_stats
+    loop = ("No matter then, although my foot did stand, upon the farthest earth, removed from thee, as soon as "
+            "think the place where he would be. No matter then, although my foot did stand, upon the farthest earth,")
+    assert longest_repeated_phrase(loop) == 12  # "no matter then ... upon the farthest earth"
+    assert longest_repeated_phrase("an antipathy, an antipathy, said he") == 0      # 2 words: normal speech
+    assert longest_repeated_phrase("north north north north north north north north") == 4  # overlapping run
+    assert longest_repeated_phrase("") == 0
+    assert output_stats(loop)["repeated_phrase"] == 12
+
+
+def test_condition_on_previous_text_is_passed_and_hash_neutral_at_its_default():
+    reg = _registry()
+    _, h = _resolve(reg, {})
+    assert _resolve(reg, {"model_options": {"condition_on_previous_text": True}})[1] == h == CPU_TINY_DEFAULT_HASH
+    cfg_off, h_off = _resolve(reg, {"model_options": {"condition_on_previous_text": False}})
+    assert h_off != h and cfg_off["model_options"]["condition_on_previous_text"] is False
+    assert fw.FasterWhisperWrapper.decode_kwargs(RunConfig.model_validate(cfg_off))["condition_on_previous_text"] is False
+    assert fw.FasterWhisperWrapper.decode_kwargs(RunConfig.model_validate({}))["condition_on_previous_text"] is True

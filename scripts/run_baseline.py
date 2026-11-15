@@ -130,10 +130,12 @@ def load_rows(sf, run_ids: list[str]) -> list[dict]:
     with sf() as s:
         rows = s.execute(
             select(TranscriptionRun.status, TranscriptionRun.wer, TranscriptionRun.metrics, TranscriptionRun.latency,
-                   TranscriptionRun.profile, TranscriptionRun.started_at, Audio.duration)
+                   TranscriptionRun.profile, TranscriptionRun.started_at, Audio.duration,
+                   TranscriptionRun.transcript)
             .join(Audio, Audio.id == TranscriptionRun.audio_id).where(TranscriptionRun.id.in_(run_ids))).all()
     return [{"status": r.status.value, "wer": r.wer, "metrics": r.metrics, "latency": r.latency,
-             "profile": r.profile, "started_at": r.started_at, "duration": r.duration} for r in rows]
+             "profile": r.profile, "started_at": r.started_at, "duration": r.duration,
+             "transcript": r.transcript} for r in rows]
 
 
 def main() -> None:

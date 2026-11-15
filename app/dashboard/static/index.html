@@ -436,9 +436,9 @@ function renderSelection() {
   const rows = S.selection ? S.all.filter(r => S.selection.has(r._i)) : [];
   $("selInfo").textContent = S.selection ? `${rows.length} runs selected · WER ${pct(werOf(rows), 2)} · median latency ${fmt(median(rows.map(r => r.latency_s)))} s · median chunks ${fmt(median(rows.map(r => r.n_chunks)), 0)}` : "No selection: showing the 50 slowest runs.";
   const list = (S.selection ? rows : S.all.slice()).sort((a, b) => selSort.dir * (((a[selSort.key] ?? -Infinity) > (b[selSort.key] ?? -Infinity)) ? 1 : -1)).slice(0, S.selection ? 500 : 50);
-  const cols = [["utt", "Utterance"], ["latency_s", "Latency s"], ["duration_s", "Audio s"], ["n_chunks", "Chunks"], ["wer", "WER"], ["encoder_ms", "Encoder ms"], ["decoder_ms", "Decoder ms"], ["tokens", "Tokens"], ["avg_logprob", "Log-prob"], ["f_snr_db", "SNR dB"], ["longest_repeat", "Repeat"]];
+  const cols = [["utt", "Utterance"], ["latency_s", "Latency s"], ["duration_s", "Audio s"], ["n_chunks", "Chunks"], ["wer", "WER"], ["encoder_ms", "Encoder ms"], ["decoder_ms", "Decoder ms"], ["tokens", "Tokens"], ["avg_logprob", "Log-prob"], ["f_snr_db", "SNR dB"], ["longest_repeat", "Word rep."], ["repeated_phrase", "Phrase rep."]];
   $("selTable").innerHTML = `<thead><tr>${cols.map(([k, n]) => `<th class="sortable" data-k="${k}">${n}${selSort.key === k ? (selSort.dir < 0 ? " ↓" : " ↑") : ""}</th>`).join("")}</tr></thead><tbody>` +
-    list.map(r => `<tr class="click" data-i="${r._i}"><td><span class="sw-inline" style="background:${seriesColor(r._gi)}"></span>${esc(r.utt)}</td><td>${fmt(r.latency_s)}</td><td>${fmt(r.duration_s)}</td><td>${r.n_chunks ?? "—"}</td><td>${pct(r.wer, 1)}</td><td>${fmt(r.encoder_ms, 0)}</td><td>${fmt(r.decoder_ms, 0)}</td><td>${r.tokens ?? "—"}</td><td>${fmt(r.avg_logprob)}</td><td>${fmt(r.f_snr_db, 1)}</td><td>${r.longest_repeat ?? "—"}</td></tr>`).join("") + "</tbody>";
+    list.map(r => `<tr class="click" data-i="${r._i}"><td><span class="sw-inline" style="background:${seriesColor(r._gi)}"></span>${esc(r.utt)}</td><td>${fmt(r.latency_s)}</td><td>${fmt(r.duration_s)}</td><td>${r.n_chunks ?? "—"}</td><td>${pct(r.wer, 1)}</td><td>${fmt(r.encoder_ms, 0)}</td><td>${fmt(r.decoder_ms, 0)}</td><td>${r.tokens ?? "—"}</td><td>${fmt(r.avg_logprob)}</td><td>${fmt(r.f_snr_db, 1)}</td><td>${r.longest_repeat ?? "—"}</td><td>${r.repeated_phrase ?? "—"}</td></tr>`).join("") + "</tbody>";
   document.querySelectorAll("#selTable th.sortable").forEach(th => th.onclick = () => { const k = th.dataset.k; selSort = { key: k, dir: selSort.key === k ? -selSort.dir : -1 }; renderSelection(); });
   document.querySelectorAll("#selTable tr.click").forEach(tr => tr.onclick = () => openRun(S.all[+tr.dataset.i]));
 }
@@ -506,7 +506,7 @@ function renderFacts(r, d) {
   const kv = [
     ["Status", r.status], ["WER", pct(r.wer, 2)], ["Latency", fmt(r.latency_s) + " s"], ["Audio", fmt(r.duration_s) + " s"], ["Chunks", r.n_chunks ?? "—"],
     ["Encoder calls", r.encoder_calls ?? "—"], ["Language detect calls", r.lang_calls ?? "—"], ["Decoder tokens", r.tokens ?? "—"], ["Tokens / s", fmt(r.tokens_per_s, 0)],
-    ["Avg log-prob", fmt(r.avg_logprob)], ["Max compression", fmt(r.max_compression_ratio)], ["Longest repeat", r.longest_repeat ?? "—"],
+    ["Avg log-prob", fmt(r.avg_logprob)], ["Max compression", fmt(r.max_compression_ratio)], ["Longest repeat", r.longest_repeat ?? "—"], ["Repeated phrase (words)", r.repeated_phrase ?? "—"],
     ["Model cold load", r.model_cold ? "yes" : "no"], ["Queue wait", r.queue_ms == null ? "—" : fmt(r.queue_ms / 1000) + " s"],
     ["SNR", f.snr_db == null ? "—" : fmt(f.snr_db, 1) + " dB"], ["Speech ratio", pct(f.speech_ratio, 0)], ["Level", f.rms_dbfs == null ? "—" : fmt(f.rms_dbfs, 1) + " dBFS"],
     ["Spectral centroid", f.spectral_centroid_hz == null ? "—" : fmt(f.spectral_centroid_hz, 0) + " Hz"], ["Padding ×", fmt(f.padding_ratio, 1)],
