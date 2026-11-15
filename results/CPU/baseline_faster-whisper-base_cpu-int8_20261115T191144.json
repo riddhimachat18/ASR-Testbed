@@ -1,0 +1,208 @@
+{
+  "model": "faster-whisper-base",
+  "dataset": "librispeech-test-clean",
+  "timestamp": "2026-11-15T19:11:42.856948+00:00",
+  "git_commit": "eb9e56c",
+  "config_hash": "c5c7757d97c7107777c93378b6df64168d783ebf9fcf95ad27024a1d8ebf2a08",
+  "config": {
+    "schema_version": 1,
+    "audio": {
+      "sample_rate": 16000
+    },
+    "chunking": {
+      "strategy": "vad",
+      "max_chunk_s": 30.0,
+      "overlap_s": 0.0,
+      "vad": {
+        "backend": "silero",
+        "threshold": 0.5,
+        "min_speech_ms": 250,
+        "min_silence_ms": 100,
+        "speech_pad_ms": 30
+      },
+      "pack_segments": true
+    },
+    "decoding": {
+      "beam_size": 5,
+      "temperature": 0.0,
+      "language": "en",
+      "task": "transcribe"
+    },
+    "model_options": {
+      "device": "cpu",
+      "compute_type": "int8",
+      "temperature_fallback": false,
+      "no_repeat_ngram_size": 3,
+      "repetition_penalty": 1.0,
+      "condition_on_previous_text": false
+    }
+  },
+  "device": "cpu",
+  "compute_type": "int8",
+  "worker_concurrency": 1,
+  "limit": null,
+  "runs_total": 2620,
+  "runs_done": 2620,
+  "runs_failed": 0,
+  "runs_unscored": 0,
+  "normalization": "whisper-en-v1",
+  "wer": {
+    "micro": 0.0539,
+    "per_file_mean": 0.0666,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.0,
+    "p75": 0.0909,
+    "p90": 0.1818,
+    "p95": 0.2727
+  },
+  "cer": {
+    "micro": 0.0209
+  },
+  "errors": {
+    "substitutions": 2076,
+    "deletions": 355,
+    "insertions": 426
+  },
+  "latency_s": {
+    "mean": 0.971,
+    "p50": 0.8357,
+    "p95": 1.8771
+  },
+  "rtf": {
+    "mean": 0.1626,
+    "p50": 0.1452,
+    "p95": 0.2925,
+    "note": "rtf < 1.0 means faster than real-time"
+  },
+  "stages_s": {
+    "prepare_s": {
+      "mean": 0.0014,
+      "p50": 0.0011,
+      "p95": 0.0026
+    },
+    "inference_s": {
+      "mean": 0.9619,
+      "p50": 0.828,
+      "p95": 1.8578
+    },
+    "score_s": {
+      "mean": 0.0067,
+      "p50": 0.0045,
+      "p95": 0.0175
+    }
+  },
+  "inference_rtf": {
+    "mean": 0.1607,
+    "p50": 0.1435,
+    "p95": 0.2884
+  },
+  "cache_hit_rate": {
+    "chunks": 1.0,
+    "resampled": 1.0
+  },
+  "runtime": {
+    "python": "3.13.9",
+    "platform": "macOS-26.5.2-arm64-arm-64bit-Mach-O",
+    "machine": "Riddhimas-MacBook-Air.local",
+    "libs": {
+      "faster-whisper": "1.2.1",
+      "ctranslate2": "4.8.4",
+      "torch": "2.15.0",
+      "silero-vad": "6.2.3",
+      "jiwer": "4.0.0",
+      "numpy": "2.5.4"
+    },
+    "vad_device": "cpu",
+    "device": "cpu",
+    "compute_type": "int8",
+    "gpu": null,
+    "model_size": "base"
+  },
+  "self_time_s": {
+    "runs": 2620,
+    "stages": {
+      "queue_wait": {
+        "mean": 447.2437,
+        "share": null
+      },
+      "model.decode": {
+        "mean": 0.5113,
+        "share": 0.5263
+      },
+      "model.encode": {
+        "mean": 0.4439,
+        "share": 0.457
+      },
+      "score": {
+        "mean": 0.0067,
+        "share": 0.0069
+      },
+      "model.features": {
+        "mean": 0.0031,
+        "share": 0.0032
+      },
+      "chunk": {
+        "mean": 0.002,
+        "share": 0.002
+      },
+      "chunk.slice": {
+        "mean": 0.0014,
+        "share": 0.0014
+      },
+      "db.load": {
+        "mean": 0.0013,
+        "share": 0.0014
+      },
+      "cache.chunks": {
+        "mean": 0.0009,
+        "share": 0.001
+      },
+      "transcribe": {
+        "mean": 0.0002,
+        "share": 0.0002
+      },
+      "prepare": {
+        "mean": 0.0002,
+        "share": 0.0002
+      },
+      "run": {
+        "mean": 0.0002,
+        "share": 0.0002
+      },
+      "cache.resampled": {
+        "mean": 0.0001,
+        "share": 0.0001
+      },
+      "storage.open": {
+        "mean": 0.0001,
+        "share": 0.0001
+      },
+      "model.get": {
+        "mean": 0.0,
+        "share": 0.0
+      },
+      "chunk.pack": {
+        "mean": 0.0,
+        "share": 0.0
+      }
+    }
+  },
+  "peak_rss_mb_max": 459.7,
+  "loops": {
+    "runaway_files": 0,
+    "repeat_files": 0,
+    "longest_repeat_max": 3,
+    "fallback_files": 0,
+    "fallback_rate": 0.0,
+    "phrase_repeat_files": 0,
+    "repeated_phrase_max": 5
+  },
+  "throughput": {
+    "audio_hours": 5.403,
+    "wall_hours": 0.725,
+    "audio_hours_per_wall_hour": 7.45
+  },
+  "total_ref_words": 53027,
+  "total_word_errors": 2857
+}
