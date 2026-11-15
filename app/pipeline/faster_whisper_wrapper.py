@@ -372,8 +372,8 @@ STOCK_PHRASES = (
     "thanks for watching", "thank you for watching", "thank you so much for watching", "see you in the next video",
     "see you next time", "please subscribe", "like and subscribe", "dont forget to subscribe",
     "subscribe to my channel", "subtitles by", "transcribed by", "translated by", "captions by", "amara org",
-    "thank you for listening", "bye bye", "the end of the video",
-)
+    "thank you for listening", "the end of the video",
+)  # not "bye bye": base heard "BY THE BY" as "Bye bye" (2094-142345-0058), a mishearing, not a hallucination
 
 
 def stock_phrases(text: str) -> list[str]:
