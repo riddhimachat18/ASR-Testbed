@@ -63,6 +63,7 @@ from typing import BinaryIO, Literal
 from pydantic import BaseModel, Field, create_model, model_validator
 
 from app.observability.tracing import span
+from app.pipeline import encoder_cache
 from app.pipeline.model_wrapper import ModelWrapper
 from app.pipeline.prepare import Prepared
 from app.pipeline.run_config import RunConfig, Strict
@@ -128,8 +129,14 @@ def _get_model(model_size: str, device: str, compute_type: str):
             if cache_key not in _models:
                 log.info("loading faster-whisper model",
                          extra={"model_size": model_size, "device": device, "compute_type": compute_type})
+                import importlib.metadata
+                try:
+                    ct2 = importlib.metadata.version("ctranslate2")
+                except importlib.metadata.PackageNotFoundError:
+                    ct2 = "unknown"
                 _models[cache_key] = instrument_model(
-                    WhisperModel(model_size, device=device, compute_type=compute_type))
+                    WhisperModel(model_size, device=device, compute_type=compute_type),
+                    model_id=f"{cache_key}|ct2={ct2}")
     return _models[cache_key]
 
 
@@ -169,8 +176,18 @@ def _instrument_decode_audio() -> None:
     fwt.decode_audio = decode_audio
 
 
-def instrument_model(model):
-    """Turn the model's internal steps into trace spans (see module docstring). Idempotent."""
+_tls = threading.local()  # per-thread encoder-cache counts for the run being transcribed
+
+
+def _cache_count(tier: str) -> None:
+    counts = getattr(_tls, "encoder_cache", None)
+    if counts is not None:
+        counts[tier] = counts.get(tier, 0) + 1
+
+
+def instrument_model(model, model_id: str = "unknown"):
+    """Turn the model's internal steps into trace spans (see module docstring), and route encoder calls through
+    the encoder-output cache when one is configured (app/pipeline/encoder_cache.py). Idempotent."""
     if getattr(model, "_asr_instrumented", False):
         return model
     try:
@@ -187,8 +204,22 @@ def instrument_model(model):
         encode = model.encode
 
         def timed_encode(features):
+            cache = encoder_cache.active()
+            if cache is None:
+                with span("model.encode", frames=int(features.shape[-1])):
+                    return encode(features)
+            with span("cache.encoder") as a:
+                key = encoder_cache.feature_key(features, model_id)
+                arr, tier = cache.get(key)
+                a.update(tier=tier, hit=arr is not None)
+            _cache_count(tier)
+            if arr is not None:
+                return encoder_cache.to_storage(arr)
             with span("model.encode", frames=int(features.shape[-1])):
-                return encode(features)
+                out = encode(features)
+            with span("cache.encoder.store"):
+                cache.put(key, encoder_cache.to_numpy(out))
+            return out
         model.encode = timed_encode
     if hasattr(model, "detect_language"):
         detect_language = model.detect_language
@@ -296,6 +327,7 @@ class FasterWhisperWrapper(ModelWrapper):
         sample_rate = prepared.sample_rate if prepared else config.audio.sample_rate
         chunks = prepared.chunks if prepared else None
         stats = {"segments": 0, "fallback_segments": 0}
+        _tls.encoder_cache = {} if encoder_cache.active() is not None else None
 
         as_array = sample_rate == WHISPER_SAMPLE_RATE
 
@@ -322,6 +354,9 @@ class FasterWhisperWrapper(ModelWrapper):
                     parts.append(self._transcribe_stream(model, src, kwargs, base_temperature, stats))
         text = " ".join(p for p in parts if p)
         self.last_stats = {**stats, **output_stats(text)}  # one wrapper instance per run (registry.get)
+        if _tls.encoder_cache is not None:  # which level answered each encoder call (ram/disk/object/miss)
+            self.last_stats["encoder_cache"] = _tls.encoder_cache
+        _tls.encoder_cache = None
         return text
 
     @staticmethod

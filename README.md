@@ -143,3 +143,26 @@ Reliability model (details in app/celery_app.py and app/pipeline/recovery.py):
   publish harmless but wasteful duplicate messages.
 - Duplicates are always safe: `claim()` and `complete()` are atomic, first writer wins.
 - Invariants checked at startup: STUCK_AFTER_S and VISIBILITY_TIMEOUT_S must both exceed task soft + hard margin.
+
+## Encoder-output cache
+
+Whisper's encoder turns each 30 s window into a 1500 × width array (tiny 384, base 512). That array depends
+only on the audio window and the model, not on beam size or other decoding options, so a sweep over decoding
+configs, or a repeat request for the same file, can skip the encoder. With `ENCODER_CACHE=true` the worker keeps
+these arrays in levels, checked top-down:
+
+| level | what | admission | eviction |
+|---|---|---|---|
+| RAM | in-process LRU, `ENCODER_CACHE_RAM_MB` | on the window's 2nd request | least recently used |
+| disk | `.npy` files in `ENCODER_CACHE_DIR`, `ENCODER_CACHE_DISK_MB` | always (write-through) | oldest first, down to 90% |
+| object storage | `encoder/` prefix in the configured storage (`ENCODER_CACHE_OBJECT=true`) | always | none (shared across machines) |
+
+A hit on a lower level is copied up. Keys hash the exact features and the model id (size, device, compute type,
+CTranslate2 version), and arrays are stored as exact float32, so a hit gives the decoder the identical input and
+the transcript cannot change. The cache is a machine setting and is not part of the config hash. Each request's
+trace shows `cache.encoder` (with the level that answered) in place of `model.encode` on a hit.
+
+Measure it on three access patterns (new audio, a decoding-config sweep, popular files under a small RAM level):
+
+    python -m scripts.replay_cache --model faster-whisper-tiny --limit 100
+    python -m scripts.replay_cache --model faster-whisper-base --limit 100 --ram-mb 64

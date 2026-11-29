@@ -125,6 +125,10 @@ def aggregate_run_events(events: list[dict]) -> dict:
             out["resample_ms"] += d
         elif cat == "queue_wait":
             out["queue_ms"] = d
+        elif cat == "cache.encoder":
+            tier = a.get("tier", "miss")
+            out.setdefault("encoder_cache", {})
+            out["encoder_cache"][tier] = out["encoder_cache"].get(tier, 0) + 1
         elif cat == "model.get":
             out["model_get_ms"] += d
             out["model_cold"] = out["model_cold"] or bool(a.get("cold"))
@@ -134,6 +138,10 @@ def aggregate_run_events(events: list[dict]) -> dict:
     out["decode_fallbacks"] = fallbacks
     out["tokens_per_s"] = out["tokens"] / (out["decoder_ms"] / 1000.0) if out["decoder_ms"] > 0 else None
     out["stages"] = {k: round(v / 1000.0, 6) for k, v in self_times(events).items()}
+    if "encoder_cache" in out:
+        ec = out["encoder_cache"]
+        calls = sum(ec.values())
+        out["encoder_cache_hit_rate"] = round((calls - ec.get("miss", 0)) / calls, 4) if calls else None
     return {k: _r(v) for k, v in out.items()}
 
 

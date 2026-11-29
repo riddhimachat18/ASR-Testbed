@@ -37,6 +37,8 @@ def build_runtime(settings: Settings, pool_size: int | None = None, max_overflow
     storage = get_storage(settings)
     registry = ModelRegistry(settings)
     preparer = AudioPreparer(storage, vad_device=settings.vad_device)
+    from app.pipeline import encoder_cache
+    encoder_cache.configure(encoder_cache.from_settings(settings, storage))
     processor = RunProcessor(sf, storage, registry, preparer,
                              normalization=settings.normalizer, vad_device=settings.vad_device)
     return Runtime(settings, engine, sf, storage, registry, processor, preparer, Precomputer(sf, preparer))

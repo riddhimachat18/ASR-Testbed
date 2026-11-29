@@ -37,6 +37,15 @@ class Settings(BaseSettings):
     # so no request pays the 1-5 s load. Empty = load on first use, as before. The VAD model loads too when set.
     preload_models: str = ""
     preload_vad: bool = True
+    # Encoder-output cache across memory levels (app/pipeline/encoder_cache.py). Off by default: benchmarks of
+    # model speed must run the encoder. Exact (bit-identical decoder input), so it is not part of the config hash;
+    # each run records what the cache did in profile.decoder.encoder_cache.
+    encoder_cache: bool = False
+    encoder_cache_ram_mb: int = 256       # per worker process; 0 = no RAM level
+    encoder_cache_disk_mb: int = 4096     # 0 = no disk level
+    encoder_cache_dir: str = "./data/encoder_cache"
+    encoder_cache_object: bool = False    # also keep outputs in the storage backend (S3/MinIO) under encoder/
+    encoder_cache_admit_after: int = 2    # requests before an item is admitted to RAM
 
     # --- evaluation ---
     normalizer: str = "whisper-en-v1"  # text normalization for new scores; see app/evaluation/metrics.py
