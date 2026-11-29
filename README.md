@@ -80,6 +80,19 @@ this have no stage events; the dashboard shows them with coarse timings (prepare
 The dashboard shows transcripts: set `DASHBOARD_TOKEN` (and open `/dashboard?token=...`) or
 `DASHBOARD_ENABLED=false` on any machine others can reach.
 
+## Precompute and preload
+
+Work that depends only on the audio is done before a run asks for it; the run then finds it in the cache.
+
+    python scripts/import_librispeech.py --source LibriSpeech/test-clean --precompute inline   # or: celery
+    python -m scripts.measure_prepare --limit 300      # what preparing NEW audio costs (empty scratch cache)
+
+- `--precompute` resamples, runs VAD, stores the chunk plan and computes audio features for every file of the
+  dataset; what it cost per file is kept in `audio_features.extra["precompute"]`.
+- `PRELOAD_MODELS=faster-whisper-tiny,faster-whisper-base` loads those models (and the VAD model) when each worker
+  process starts, so no request pays the load. Works with prefork and with `--pool=solo`.
+- `measure_prepare` never touches your cache: derived files go to a temporary directory, so every file is a miss.
+
 ## Quick API check
 
     curl -H "X-API-Key: $KEY" -F file=@sample.wav -F model_version=faster-whisper-tiny localhost:8000/audio

@@ -23,6 +23,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         sweeper.start()  # first sweep happens immediately at startup
+        if settings.queue_backend == "inprocess" and settings.preload_models:  # runs execute in this process
+            from app.pipeline.precompute import parse_model_list, preload
+            preload(rt.registry, rt.preparer, parse_model_list(settings.preload_models), vad=settings.preload_vad)
         yield
         sweeper.stop()
         queue.shutdown()

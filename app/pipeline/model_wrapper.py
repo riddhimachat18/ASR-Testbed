@@ -16,6 +16,12 @@ class ModelWrapper(ABC):
     @abstractmethod
     def transcribe(self, audio: BinaryIO, config: RunConfig, prepared: Prepared | None = None) -> str: ...
 
+    def preload(self) -> bool:
+        """Load whatever the first transcribe() would load (model weights), with this machine's default device
+        and precision. Returns True if something was loaded now, False if it was already in memory or there is
+        nothing to load (stubs)."""
+        return False
+
 
 class StubOptions(Strict):
     force_error: bool = False  # lets tests and load tests exercise the failure path

@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
 from app.db.session import make_engine, make_session_factory
+from app.pipeline.precompute import Precomputer
 from app.pipeline.prepare import AudioPreparer
 from app.pipeline.registry import ModelRegistry
 from app.pipeline.worker import RunProcessor
@@ -20,6 +21,8 @@ class Runtime:
     storage: StorageBackend
     registry: ModelRegistry
     processor: RunProcessor
+    preparer: AudioPreparer | None = None
+    precomputer: Precomputer | None = None
 
 
 def build_runtime(settings: Settings, pool_size: int | None = None, max_overflow: int | None = None) -> Runtime:
@@ -36,4 +39,4 @@ def build_runtime(settings: Settings, pool_size: int | None = None, max_overflow
     preparer = AudioPreparer(storage, vad_device=settings.vad_device)
     processor = RunProcessor(sf, storage, registry, preparer,
                              normalization=settings.normalizer, vad_device=settings.vad_device)
-    return Runtime(settings, engine, sf, storage, registry, processor)
+    return Runtime(settings, engine, sf, storage, registry, processor, preparer, Precomputer(sf, preparer))

@@ -5,12 +5,11 @@ from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.db.repositories import AudioFeaturesRepo, AudioRepo, RunRepo, StageEventRepo
+from app.db.repositories import AudioRepo, RunRepo, StageEventRepo
 from app.observability.logging import log_context, log_event
 from app.observability.tracing import Trace, activate, span
 from app.evaluation.metrics import DEFAULT_NORMALIZATION, get_normalizer
 from app.evaluation.service import score_text
-from app.pipeline.audio_features import FEATURES_VERSION, features_from_wav
 from app.pipeline.prepare import AudioPreparer
 from app.pipeline.registry import ModelRegistry
 from app.pipeline.run_config import RunConfig
@@ -133,22 +132,8 @@ class RunProcessor:
     def _ensure_audio_features(self, s: Session, audio_id: str, storage_key: str, checksum: str,
                                cfg: RunConfig, prepared) -> None:
         """Compute the file's audio features once (best effort; outside the measured latency)."""
-        try:
-            repo = AudioFeaturesRepo(s)
-            existing = repo.get(audio_id)
-            if existing is not None and existing.version == FEATURES_VERSION:
-                return
-            t = time.perf_counter()
-            with self.preparer.cache.resampled(storage_key, checksum, prepared.sample_rate) as wav:
-                plan = prepared.segments if prepared.segments is not None else prepared.chunks
-                feats = features_from_wav(wav, [(c.start, c.end) for c in plan],
-                                          vad=cfg.chunking.strategy == "vad")
-            feats["extra"]["compute_ms"] = round((time.perf_counter() - t) * 1000.0, 2)
-            repo.upsert(audio_id, feats)
-            s.commit()
-        except Exception:  # noqa: BLE001
-            s.rollback()
-            log_event(log, "audio_features.failed", level=logging.WARNING, exc_info=True, audio_id=audio_id)
+        from app.pipeline.precompute import ensure_audio_features
+        ensure_audio_features(s, self.preparer, audio_id, storage_key, checksum, cfg, prepared)
 
     def _score(self, s: Session, audio_id: str, text: str) -> dict | None:
         """Best effort: a scoring problem must never stop the run from finishing.

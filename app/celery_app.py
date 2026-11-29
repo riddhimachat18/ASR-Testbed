@@ -12,7 +12,7 @@ Reliability model:
 import logging
 
 from celery import Celery
-from celery.signals import setup_logging
+from celery.signals import setup_logging, worker_process_init, worker_ready
 
 from app.config import get_settings
 from app.observability.logging import configure_logging
@@ -57,3 +57,32 @@ def get_runtime() -> Runtime:
 @celery_app.task(name="asr.process_run", acks_late=True, reject_on_worker_lost=True)
 def process_run(run_id: str) -> None:
     get_runtime().processor.process(run_id)
+
+
+@celery_app.task(name="asr.precompute_audio", acks_late=True, reject_on_worker_lost=True)
+def precompute_audio(audio_id: str) -> None:
+    """Resample, VAD, chunk plan and audio features for one file, ahead of any run (app/pipeline/precompute.py)."""
+    get_runtime().precomputer.precompute(audio_id)
+
+
+def _preload() -> None:
+    from app.pipeline.precompute import parse_model_list, preload
+    rt = get_runtime()
+    names = parse_model_list(settings.preload_models)
+    if names or settings.preload_vad:
+        preload(rt.registry, rt.preparer, names, vad=settings.preload_vad and bool(names))
+
+
+@worker_process_init.connect
+def _preload_in_child(**_):
+    """Prefork pool: each child builds its runtime and loads the models before taking its first task."""
+    _preload()
+
+
+@worker_ready.connect
+def _preload_in_solo(sender=None, **_):
+    """Solo and threads pools (e.g. --pool=solo on Windows) run tasks in this process, where
+    worker_process_init never fires. With prefork this is the parent, which runs no tasks: skip it."""
+    pool = getattr(getattr(sender, "controller", None), "pool", None)
+    if pool is not None and type(pool).__module__.rsplit(".", 1)[-1] in ("solo", "threads"):
+        _preload()

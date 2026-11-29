@@ -260,6 +260,11 @@ class FasterWhisperWrapper(ModelWrapper):
         self.device = device
         self.compute_type = compute_type
 
+    def preload(self) -> bool:
+        cold = not is_loaded(self.model_size, self.device, self.compute_type)
+        _get_model(self.model_size, self.device, self.compute_type)
+        return cold
+
     def resolve_hardware(self, config: RunConfig) -> tuple[str, str]:
         opts = config.model_options or {}
         return opts.get("device", self.device), opts.get("compute_type", self.compute_type)

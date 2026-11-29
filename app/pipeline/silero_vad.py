@@ -53,6 +53,12 @@ class SileroVadBackend:
     def __init__(self, device: str = "cpu"):
         self.device = device
 
+    def preload(self) -> bool:
+        """Load the VAD model now (it otherwise loads on the first detection). True if it was not loaded yet."""
+        cold = self.device not in _models
+        _get_model(self.device)
+        return cold
+
     def detect_speech_segments(self, audio: BinaryIO, cfg: VadConfig) -> list[tuple[float, float]]:
         """(start_s, end_s) speech segments of a seekable 16 kHz mono WAV stream (not closed here)."""
         import silero_vad as svad

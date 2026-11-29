@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     # machines mean CPU and GPU runs differ only in the recognition model.
     vad_device: Literal["cpu", "cuda"] = "cpu"
 
+    # --- precompute and preload (Part J) ---
+    # Models each worker loads when it starts, comma-separated (e.g. "faster-whisper-tiny,faster-whisper-base"),
+    # so no request pays the 1-5 s load. Empty = load on first use, as before. The VAD model loads too when set.
+    preload_models: str = ""
+    preload_vad: bool = True
+
     # --- evaluation ---
     normalizer: str = "whisper-en-v1"  # text normalization for new scores; see app/evaluation/metrics.py
     db_pool_size: int = 20

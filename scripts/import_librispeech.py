@@ -198,6 +198,9 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true", help="list what would be imported, change nothing")
     ap.add_argument("--limit", type=int, default=None, help="only the first N utterances")
     ap.add_argument("--user", default=None, help="owner username (default: first user in the DB)")
+    ap.add_argument("--precompute", choices=["inline", "celery"], default=None,
+                    help="prepare every file of the dataset now (resample, VAD, chunk plan, audio features) so "
+                         "later runs skip it: 'inline' in this process, 'celery' as worker tasks")
     a = ap.parse_args()
 
     source = Path(a.source)
@@ -236,6 +239,40 @@ def main() -> None:
     elif run_ids:
         log.info("%d runs created but not enqueued (use --enqueue, or the recovery sweep republishes them)",
                  len(run_ids))
+    if a.precompute:
+        precompute_dataset(sf_, get_storage(settings), settings, dataset_name, a.precompute, a.limit)
+
+
+def precompute_dataset(sf_, storage, settings, dataset_name: str, mode: str, limit: int | None = None) -> dict:
+    """Prepare every file of the dataset ahead of any run (app/pipeline/precompute.py). Inline: report what it
+    cost per file. Celery: enqueue one asr.precompute_audio task per file."""
+    from app.db.models import Audio, Dataset
+    from app.pipeline.precompute import Precomputer
+    from app.pipeline.prepare import AudioPreparer
+
+    with sf_() as s:
+        q = (select(Audio.id).join(Dataset, Dataset.id == Audio.dataset_id).where(Dataset.name == dataset_name)
+             .order_by(Audio.external_id, Audio.id))
+        ids = list(s.scalars(q.limit(limit) if limit else q))
+    if mode == "celery":
+        from app.celery_app import precompute_audio
+        for audio_id in ids:
+            precompute_audio.delay(audio_id)
+        log.info("enqueued %d precompute tasks", len(ids))
+        return {"enqueued": len(ids)}
+    pc = Precomputer(sf_, AudioPreparer(storage, vad_device=settings.vad_device))
+    totals, misses = [], 0
+    for i, audio_id in enumerate(ids, 1):
+        rec = pc.precompute(audio_id)
+        if rec:
+            totals.append(rec["total_ms"])
+            misses += not all(rec["cache_hits"].values())
+        if i % 200 == 0:
+            log.info("precomputed %d/%d", i, len(ids))
+    summary = {"files": len(totals), "built_now": misses,
+               "mean_ms": round(sum(totals) / len(totals), 1) if totals else None}
+    log.info("precompute done: %s", summary)
+    return summary
 
 
 if __name__ == "__main__":
