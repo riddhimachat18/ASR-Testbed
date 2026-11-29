@@ -1,0 +1,210 @@
+id,kind,text,author
+j001,jargon,Apply Kwikseal around the flange before you torque the bolts.,starter
+j002,jargon,We ran out of Kwikseal at the Vorstadt depot last week.,starter
+j003,jargon,The Kwikseal cartridge goes in the left drawer of the van.,starter
+j004,jargon,Check whether the Kwikseal has cured before restarting the pump.,starter
+j005,jargon,Order two boxes of Kwikseal and one Hydralyne kit for Monday.,starter
+j006,jargon,The Hydralyne hose on unit four is leaking again.,starter
+j007,jargon,Replace the Hydralyne fittings with the new stainless ones.,starter
+j008,jargon,A cracked Hydralyne coupling caused the pressure drop on site.,starter
+j009,jargon,Bring a spare Hydralyne line to the Quillaby plant tomorrow.,starter
+j010,jargon,Torqline readings above ninety mean the gearbox needs attention.,starter
+j011,jargon,Calibrate the Torqline sensor after every bearing change.,starter
+j012,jargon,The Torqline dashboard showed a spike at three in the morning.,starter
+j013,jargon,Log the Torqline values in the CMMS before closing the ticket.,starter
+j014,jargon,"Use the Bryteweld rods for the bracket, not the old ones.",starter
+j015,jargon,The Bryteweld machine at Marrowgate needs a new earth clamp.,starter
+j016,jargon,Bryteweld seams should be inspected after forty eight hours.,starter
+j017,jargon,Ask Ostrander to send the Bryteweld invoice to finance.,starter
+j018,jargon,The Bryteweld welder overheated during the night shift.,starter
+j019,jargon,The Zephyrline fan is rattling on the second floor.,starter
+j020,jargon,We fitted a Zephyrline blower to the paint booth in May.,starter
+j021,jargon,Zephyrline filters must be swapped every three months.,starter
+j022,jargon,Clean the Zephyrline intake before you measure the airflow.,starter
+j023,jargon,The Gearwell reducer is running hot on conveyor six.,starter
+j024,jargon,Gearwell sent a technician to look at the shaft seal.,starter
+j025,jargon,Top up the Gearwell oil with the synthetic grade only.,starter
+j026,jargon,The new Gearwell units have a longer MTBF than the old ones.,starter
+j027,jargon,Fit the Pumpgard cover before anyone switches the motor on.,starter
+j028,jargon,A missing Pumpgard bolt was flagged during the audit.,starter
+j029,jargon,"Pumpgard housings come in two sizes, so check the drawing.",starter
+j030,jargon,The Pumpgard on the cooling loop is cracked near the base.,starter
+j031,jargon,Valvecrest actuators are failing at the Stormbay site.,starter
+j032,jargon,Order a Valvecrest repair kit with the spring and seat.,starter
+j033,jargon,The Valvecrest valve stuck half open during the test.,starter
+j034,jargon,Grease the Valvecrest stem after each LOTO release.,starter
+j035,jargon,Stormbay reported a leak near the main pump house.,starter
+j036,jargon,The Stormbay crew finished the inspection ahead of time.,starter
+j037,jargon,Send the Stormbay drawings to the night shift supervisor.,starter
+j038,jargon,We moved the spare RX-40 motors from Stormbay to Ironmead.,starter
+j039,jargon,Ironmead has two technicians on call this weekend.,starter
+j040,jargon,The Ironmead compressor tripped twice on Tuesday night.,starter
+j041,jargon,Book the crane for the Ironmead lift on Thursday.,starter
+j042,jargon,Ironmead still uses paper permits instead of the PTW app.,starter
+j043,jargon,The Vorstadt warehouse closes at six on Fridays.,starter
+j044,jargon,Vorstadt needs a new sheave for the hoist.,starter
+j045,jargon,Call the Vorstadt site manager before you drive out.,starter
+j046,jargon,All Vorstadt work orders now go through the CMMS.,starter
+j047,jargon,"Quillaby is the furthest site, so leave before seven.",starter
+j048,jargon,The Quillaby boiler failed its pressure test.,starter
+j049,jargon,Quillaby asked for a second weir inspection this month.,starter
+j050,jargon,Two Quillaby pumps share the same Pumpgard cover.,starter
+j051,jargon,Okonmar is our main supplier for bearings and seals.,starter
+j052,jargon,The Okonmar delivery arrived with the wrong sprag clutch.,starter
+j053,jargon,Ask Okonmar for the datasheet on the RX-40 motor.,starter
+j054,jargon,Okonmar quoted twelve days for the Valvecrest parts.,starter
+j055,jargon,Log in to Tessaly to see the open work orders.,starter
+j056,jargon,Tessaly flagged the Gearwell reducer for vibration.,starter
+j057,jargon,The Tessaly alerts go to the on-call phone after midnight.,starter
+j058,jargon,Upload the inspection photos to Tessaly before you leave.,starter
+j059,jargon,Marrowgate has the only crane rated for that load.,starter
+j060,jargon,The Marrowgate team replaced the sheave on the overhead hoist.,starter
+j061,jargon,Drive the spare TQ-9 sensors over to Marrowgate today.,starter
+j062,jargon,Marrowgate reported the weir gate was jammed again.,starter
+j063,jargon,Ostrander signed off on the shutdown plan this morning.,starter
+j064,jargon,Email Ostrander the MTBF figures for the last quarter.,starter
+j065,jargon,Ostrander wants every PTW checked by a second person.,starter
+j066,jargon,Follow the LOTO procedure before opening the panel.,starter
+j067,jargon,The LOTO tags are kept in the red box by the door.,starter
+j068,jargon,"He skipped a LOTO step, so the job was stopped.",starter
+j069,jargon,Every LOTO point must be listed on the permit.,starter
+j070,jargon,Raise a PTW before any hot work on the roof.,starter
+j071,jargon,The PTW for the tank entry expires at four.,starter
+j072,jargon,Attach the gas test results to the PTW.,starter
+j073,jargon,Close the PTW once the area is handed back.,starter
+j074,jargon,Create a CMMS work order for the broken latch.,starter
+j075,jargon,The CMMS shows three overdue jobs at Quillaby.,starter
+j076,jargon,Our CMMS sends a reminder two days before each service.,starter
+j077,jargon,Export the CMMS history for the Torqline sensors.,starter
+j078,jargon,The MTBF for those pumps has dropped to four months.,starter
+j079,jargon,Track the MTBF of each Valvecrest actuator separately.,starter
+j080,jargon,Improving the MTBF was the main goal of the overhaul.,starter
+j081,jargon,The RX-40 motor hums loudly when it starts.,starter
+j082,jargon,Swap the RX-40 for a spare and send the old one for repair.,starter
+j083,jargon,The RX-40 drive belt needs tensioning every month.,starter
+j084,jargon,Check the RX-40 nameplate for the serial number.,starter
+j085,jargon,Mount the TQ-9 sensor on the input shaft.,starter
+j086,jargon,The TQ-9 readings drift when the cable is loose.,starter
+j087,jargon,Order four TQ-9 sensors for the Gearwell retrofit.,starter
+j088,jargon,Recalibrate the TQ-9 against the Torqline reference.,starter
+j089,jargon,The sheave groove is worn and the rope is slipping.,starter
+j090,jargon,Measure the sheave diameter before ordering a new one.,starter
+j091,jargon,Replace the sheave and the bearing at the same time.,starter
+j092,jargon,The weir plate was bent by the flood last spring.,starter
+j093,jargon,Clear the debris from the weir before the inspection.,starter
+j094,jargon,The flow over the weir looks lower than usual.,starter
+j095,jargon,Check the level at the weir every morning this week.,starter
+j096,jargon,The sprag clutch slipped and the conveyor rolled back.,starter
+j097,jargon,Fit a new sprag before the belt goes back into service.,starter
+j098,jargon,A worn sprag can let the hoist drift downward.,starter
+j099,jargon,Okonmar keeps the sprag clutches in stock.,starter
+j100,jargon,Use Kwikseal on the Zephyrline housing joints.,starter
+j101,jargon,Hydralyne and Kwikseal are both on back order from Okonmar.,starter
+l001,jargon,The Boolooroo pump station needs a new impeller.,starter
+l002,jargon,Send the Boolooroo report to the regional office.,starter
+l003,jargon,Montfichet Engineering supplied the original gearbox.,starter
+l004,jargon,Ask Montfichet for the warranty terms on the motor.,starter
+l005,jargon,The Uncas line is shut down for maintenance until Friday.,starter
+l006,jargon,Uncas reported a vibration alarm on the fan.,starter
+l007,jargon,Fitzooth will inspect the boiler tubes on Monday.,starter
+l008,jargon,The Fitzooth valves were installed twenty years ago.,starter
+l009,jargon,Conseil is the contractor for the electrical upgrade.,starter
+l010,jargon,The Conseil team needs site badges before they start.,starter
+l011,jargon,The Warrenton depot has the spare transformer.,starter
+l012,jargon,We drove the generator back from Warrenton last night.,starter
+l013,jargon,Phronsie is the name of the new monitoring app.,starter
+l014,jargon,Check Phronsie for the latest temperature readings.,starter
+l015,jargon,Jago runs the night shift at the treatment plant.,starter
+l016,jargon,Ask Jago whether the filters were changed.,starter
+l017,jargon,The Kaffar compressor needs an oil change.,starter
+l018,jargon,Kaffar parts usually take a week to arrive.,starter
+l019,jargon,Wylder Controls makes the panel we are replacing.,starter
+l020,jargon,Call Wylder support about the faulty display.,starter
+l021,jargon,The Battleaxe cutter is stored in the second container.,starter
+l022,jargon,Sharpen the Battleaxe blades before the next job.,starter
+l023,jargon,Margolotte is the supplier for the cooling tower fans.,starter
+l024,jargon,The Margolotte quote came in under budget.,starter
+l025,jargon,Silvia approved the overtime for the shutdown.,starter
+l026,jargon,Send Silvia the updated maintenance schedule.,starter
+l027,jargon,Soames found a crack in the pipe support.,starter
+l028,jargon,The Soames inspection report is due on Wednesday.,starter
+l029,jargon,Stuteley handles all the crane certifications.,starter
+l030,jargon,Stuteley wants the lifting plan by noon.,starter
+l031,jargon,The Mainhall substation tripped during the storm.,starter
+l032,jargon,Restore power to Mainhall before the morning shift.,starter
+l033,jargon,Rodolfo replaced the bearings on pump three.,starter
+l034,jargon,Ask Rodolfo for the torque settings he used.,starter
+l035,jargon,The Poyser gauge on the tank reads too high.,starter
+l036,jargon,Poyser sensors are calibrated once a year.,starter
+l037,jargon,Servadac is the brand of the backup generator.,starter
+l038,jargon,The Servadac unit failed to start during the test.,starter
+l039,jargon,Timaeus is our new asset tracking system.,starter
+l040,jargon,Scan the barcode into Timaeus after each repair.,starter
+l041,jargon,The Gamewell alarm panel needs a new battery.,starter
+l042,jargon,Test every Gamewell call point once a quarter.,starter
+l043,jargon,The Ichthyosaurus pipeline tool is stuck near valve nine.,starter
+l044,jargon,Retrieve the Ichthyosaurus tool before restarting the flow.,starter
+l045,jargon,Dobryna is the vessel that carries spares to the platform.,starter
+l046,jargon,The Dobryna arrives at the jetty on Thursday.,starter
+l047,jargon,Thorkel welded the new bracket onto the frame.,starter
+l048,jargon,Thorkel is on leave until the end of the month.,starter
+c001,control,Please close the gate behind you when you leave the yard.,starter
+c002,control,The meeting has moved to half past ten tomorrow.,starter
+c003,control,Bring your safety boots and a high visibility vest.,starter
+c004,control,The truck will arrive at the loading bay after lunch.,starter
+c005,control,Check the oil level before starting the engine.,starter
+c006,control,The air conditioning on the second floor is not working.,starter
+c007,control,We need more gloves and ear plugs in the store room.,starter
+c008,control,The water pressure dropped around noon yesterday.,starter
+c009,control,Turn off the lights in the workshop at the end of the day.,starter
+c010,control,The new printer is next to the kitchen.,starter
+c011,control,Write down the meter reading every Monday morning.,starter
+c012,control,The fire drill is scheduled for Thursday afternoon.,starter
+c013,control,Keep the walkway clear of boxes and cables.,starter
+c014,control,The ladder in the back room has a broken rung.,starter
+c015,control,Call the office if you are running late.,starter
+c016,control,The forklift battery needs charging overnight.,starter
+c017,control,Wear a hard hat in the construction area at all times.,starter
+c018,control,The car park will be closed for repairs next week.,starter
+c019,control,Send me the photos of the damaged door.,starter
+c020,control,The heating comes on at six every morning.,starter
+c021,control,Lock the tool cabinet before you go home.,starter
+c022,control,The generator was tested and works fine.,starter
+c023,control,There is a leak under the sink in the break room.,starter
+c024,control,The delivery was signed for by the front desk.,starter
+c025,control,Clean the filters and replace them if they are torn.,starter
+c026,control,The motor is making a grinding noise when it slows down.,starter
+c027,control,Make sure the emergency exit is not blocked.,starter
+c028,control,The training session starts at nine sharp.,starter
+c029,control,Please update the whiteboard with today's jobs.,starter
+c030,control,The roof drains are full of leaves again.,starter
+c031,control,The electrician will come back on Friday to finish the wiring.,starter
+c032,control,Measure the gap between the belt and the guard.,starter
+c033,control,The spare keys are in the top drawer of the desk.,starter
+c034,control,Fill in the timesheet before the end of the week.,starter
+c035,control,The paint in the corridor is peeling near the window.,starter
+c036,control,We replaced the bulbs in the stairwell this morning.,starter
+c037,control,The pump is quieter since we changed the bearing.,starter
+c038,control,Check the tyres on the van before the long drive.,starter
+c039,control,Only trained staff may operate the lifting equipment.,starter
+c040,control,The thermostat in the office is set too low.,starter
+c041,control,Report any near misses to your supervisor straight away.,starter
+c042,control,The tank was drained and cleaned last month.,starter
+c043,control,"Put the used rags in the metal bin, not the general waste.",starter
+c044,control,The noise level near the compressor is above the limit.,starter
+c045,control,Ask the security guard to open the side entrance.,starter
+c046,control,The cables were tied back away from the moving parts.,starter
+c047,control,We are short of staff on the evening shift.,starter
+c048,control,The first aid kit needs restocking.,starter
+c049,control,Tighten the bolts in a cross pattern to avoid warping.,starter
+c050,control,The door alarm goes off if it is left open too long.,starter
+c051,control,Turn the valve slowly to let the pressure settle.,starter
+c052,control,The drawings were printed on the wrong paper size.,starter
+c053,control,The van is booked for the whole of next week.,starter
+c054,control,Clean up any spilled oil before someone slips.,starter
+c055,control,The window in the control room will not close properly.,starter
+c056,control,Inspect the hoses for cracks and bulges.,starter
+c057,control,Our team finished the job two hours early.,starter
+c058,control,Store the paint away from heat and direct sunlight.,starter
+c059,control,The canteen opens at seven and closes at three.,starter
+c060,control,Keep a copy of the report for your own records.,starter

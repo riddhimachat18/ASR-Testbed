@@ -1,0 +1,50 @@
+term,group,pattern,say_as,note
+Kwikseal,company,unusual spelling,quick seal,sealant brand
+Hydralyne,company,unusual spelling,hydra line,hydraulic hose kit
+Torqline,company,unusual spelling,torque line,torque sensor range
+Bryteweld,company,unusual spelling,bright weld,welding rods and machine
+Zephyrline,company,unusual spelling,zephyr line,fans and blowers
+Gearwell,company,compound,gear well,gearbox maker (like Gamewell)
+Pumpgard,company,compound + spelling,pump guard,pump cover
+Valvecrest,company,compound,valve crest,valve actuators
+Stormbay,company,compound,storm bay,site
+Ironmead,company,compound,iron mead,site
+Marrowgate,company,compound name,marrow gate,site
+Vorstadt,company,rare name,,site
+Quillaby,company,rare name,,site
+Okonmar,company,rare name,,supplier
+Tessaly,company,rare name,,maintenance platform
+Ostrander,company,rare name,,manager
+LOTO,company,acronym,low toe,lockout tagout
+PTW,company,acronym,P T W,permit to work
+CMMS,company,acronym,C M M S,maintenance system
+MTBF,company,acronym,M T B F,mean time between failures
+RX-40,company,part code,R X forty,motor model
+TQ-9,company,part code,T Q nine,sensor model
+sheave,company,rare word / homophone,,pulley wheel
+weir,company,homophone,,low dam (vs we're)
+sprag,company,rare word,,one-way clutch
+boolooroo,librispeech,rare name,boo loo roo,missed 12/12 by tiny and base
+montfichet,librispeech,rare name,mont fishay,missed 10/10
+uncas,librispeech,rare name,un cuss,missed 10/10
+fitzooth,librispeech,rare name,fits ooth,missed 8/8
+conseil,librispeech,rare name,kon say,missed 6/6
+warrenton,librispeech,rare name,,missed 6/6
+phronsie,librispeech,rare name,fron zee,missed 6/6
+jago,librispeech,rare name,,missed 5/5 (became yago)
+kaffar,librispeech,rare name,kaff ar,missed 5/5
+wylder,librispeech,unusual spelling,wilder,missed 5/5 (became wilder)
+battleaxe,librispeech,compound,battle axe,missed 5/5 (became ax)
+margolotte,librispeech,rare name,margo lot,missed 5/5
+silvia,librispeech,unusual spelling,,missed 5/5 (became sylvia)
+soames,librispeech,rare name,soams,missed 5/5
+stuteley,librispeech,unusual spelling,stoot lee,missed 4/4 (became stutley)
+mainhall,librispeech,compound,main hall,missed 4/4 (became hall)
+rodolfo,librispeech,unusual spelling,,missed 8-9/9 (became rudolfo)
+poyser,librispeech,rare name,poy zer,missed 8-9/9 (became poiser)
+servadac,librispeech,rare name,ser va dack,missed 7-8/8
+timaeus,librispeech,rare name,tie mee us,missed 7-8/9
+gamewell,librispeech,compound,game well,missed 6/8 (became well)
+ichthyosaurus,librispeech,rare word,,missed 3/3
+dobryna,librispeech,rare name,doe bree na,missed 3/3
+thorkel,librispeech,rare name,thor kel,missed 3/3

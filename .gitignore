@@ -49,3 +49,6 @@ keys.json
 !.env.example
 *.bundle
 !.env.gpu.example
+
+# real voice recordings for the vocabulary set stay local
+vocab/recordings/
