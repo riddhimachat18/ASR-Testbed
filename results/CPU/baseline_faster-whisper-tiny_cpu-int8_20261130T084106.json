@@ -1,0 +1,268 @@
+{
+  "model": "faster-whisper-tiny",
+  "dataset": "vocab-tts",
+  "timestamp": "2026-11-30T08:41:06.274342+00:00",
+  "git_commit": "f333207",
+  "config_hash": "46ee5ada3469b293d7ff0d7111a8b996f39ddebd4d14de50aa6d8a16dc57234c",
+  "config": {
+    "schema_version": 1,
+    "audio": {
+      "sample_rate": 16000
+    },
+    "chunking": {
+      "strategy": "vad",
+      "max_chunk_s": 30.0,
+      "overlap_s": 0.0,
+      "vad": {
+        "backend": "silero",
+        "threshold": 0.5,
+        "min_speech_ms": 250,
+        "min_silence_ms": 100,
+        "speech_pad_ms": 30
+      },
+      "pack_segments": true
+    },
+    "decoding": {
+      "beam_size": 5,
+      "temperature": 0.0,
+      "language": "en",
+      "task": "transcribe",
+      "vocabulary": {
+        "name": "terms",
+        "terms": [
+          "Kwikseal",
+          "Hydralyne",
+          "Torqline",
+          "Bryteweld",
+          "Zephyrline",
+          "Gearwell",
+          "Pumpgard",
+          "Valvecrest",
+          "Stormbay",
+          "Ironmead",
+          "Marrowgate",
+          "Vorstadt",
+          "Quillaby",
+          "Okonmar",
+          "Tessaly",
+          "Ostrander",
+          "LOTO",
+          "PTW",
+          "CMMS",
+          "MTBF",
+          "RX-40",
+          "TQ-9",
+          "sheave",
+          "weir",
+          "sprag",
+          "boolooroo",
+          "montfichet",
+          "uncas",
+          "fitzooth",
+          "conseil",
+          "warrenton",
+          "phronsie",
+          "jago",
+          "kaffar",
+          "wylder",
+          "battleaxe",
+          "margolotte",
+          "silvia",
+          "soames",
+          "stuteley",
+          "mainhall",
+          "rodolfo",
+          "poyser",
+          "servadac",
+          "timaeus",
+          "gamewell",
+          "ichthyosaurus",
+          "dobryna",
+          "thorkel"
+        ],
+        "mode": "prompt",
+        "prefix": "Glossary:"
+      }
+    },
+    "model_options": {
+      "device": "cpu",
+      "compute_type": "int8",
+      "temperature_fallback": false,
+      "no_repeat_ngram_size": 3,
+      "repetition_penalty": 1.0
+    }
+  },
+  "device": "cpu",
+  "compute_type": "int8",
+  "worker_concurrency": 1,
+  "limit": null,
+  "runs_total": 418,
+  "runs_done": 418,
+  "runs_failed": 0,
+  "runs_unscored": 0,
+  "normalization": "whisper-en-v1",
+  "wer": {
+    "micro": 0.0855,
+    "per_file_mean": 0.0878,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.0,
+    "p75": 0.1429,
+    "p90": 0.25,
+    "p95": 0.3
+  },
+  "cer": {
+    "micro": 0.0308
+  },
+  "errors": {
+    "substitutions": 230,
+    "deletions": 23,
+    "insertions": 67
+  },
+  "latency_s": {
+    "mean": 0.35,
+    "p50": 0.3385,
+    "p95": 0.4436
+  },
+  "rtf": {
+    "mean": 0.128,
+    "p50": 0.1227,
+    "p95": 0.1745,
+    "note": "rtf < 1.0 means faster than real-time"
+  },
+  "stages_s": {
+    "prepare_s": {
+      "mean": 0.0009,
+      "p50": 0.0008,
+      "p95": 0.0012
+    },
+    "inference_s": {
+      "mean": 0.3439,
+      "p50": 0.3334,
+      "p95": 0.4375
+    },
+    "score_s": {
+      "mean": 0.0041,
+      "p50": 0.0038,
+      "p95": 0.0078
+    }
+  },
+  "inference_rtf": {
+    "mean": 0.1258,
+    "p50": 0.1212,
+    "p95": 0.1725
+  },
+  "cache_hit_rate": {
+    "chunks": 1.0,
+    "resampled": 1.0
+  },
+  "runtime": {
+    "python": "3.13.9",
+    "platform": "macOS-26.5.2-arm64-arm-64bit-Mach-O",
+    "machine": "192.168.1.218",
+    "libs": {
+      "faster-whisper": "1.2.1",
+      "ctranslate2": "4.8.4",
+      "torch": "2.15.0",
+      "silero-vad": "6.2.3",
+      "jiwer": "4.0.0",
+      "numpy": "2.5.4"
+    },
+    "vad_device": "cpu",
+    "device": "cpu",
+    "compute_type": "int8",
+    "gpu": null,
+    "model_size": "tiny"
+  },
+  "self_time_s": {
+    "runs": 418,
+    "stages": {
+      "queue_wait": {
+        "mean": 76.9676,
+        "share": null
+      },
+      "model.decode": {
+        "mean": 0.187,
+        "share": 0.5343
+      },
+      "model.encode": {
+        "mean": 0.1535,
+        "share": 0.4384
+      },
+      "score": {
+        "mean": 0.0041,
+        "share": 0.0118
+      },
+      "chunk": {
+        "mean": 0.0012,
+        "share": 0.0035
+      },
+      "model.features": {
+        "mean": 0.0012,
+        "share": 0.0033
+      },
+      "db.load": {
+        "mean": 0.001,
+        "share": 0.0028
+      },
+      "chunk.slice": {
+        "mean": 0.0009,
+        "share": 0.0026
+      },
+      "cache.chunks": {
+        "mean": 0.0006,
+        "share": 0.0017
+      },
+      "transcribe": {
+        "mean": 0.0002,
+        "share": 0.0005
+      },
+      "prepare": {
+        "mean": 0.0001,
+        "share": 0.0004
+      },
+      "run": {
+        "mean": 0.0001,
+        "share": 0.0003
+      },
+      "cache.resampled": {
+        "mean": 0.0001,
+        "share": 0.0003
+      },
+      "storage.open": {
+        "mean": 0.0001,
+        "share": 0.0002
+      },
+      "vocab.prompt": {
+        "mean": 0.0,
+        "share": 0.0001
+      },
+      "model.get": {
+        "mean": 0.0,
+        "share": 0.0
+      },
+      "chunk.pack": {
+        "mean": 0.0,
+        "share": 0.0
+      }
+    }
+  },
+  "peak_rss_mb_max": 544.3,
+  "loops": {
+    "runaway_files": 0,
+    "repeat_files": 0,
+    "longest_repeat_max": 1,
+    "fallback_files": 0,
+    "fallback_rate": 0.0,
+    "phrase_repeat_files": 0,
+    "repeated_phrase_max": 0,
+    "stock_phrase_files": 0
+  },
+  "throughput": {
+    "audio_hours": 0.323,
+    "wall_hours": 0.043,
+    "audio_hours_per_wall_hour": 7.57
+  },
+  "total_ref_words": 3742,
+  "total_word_errors": 320
+}
