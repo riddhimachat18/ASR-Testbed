@@ -69,6 +69,8 @@ def build_raw_config(a) -> dict:
             dec[key] = val
     if getattr(a, "vocab", None):
         dec["vocabulary"] = vocabulary_from_csv(a.vocab, a.vocab_mode, a.vocab_groups, a.vocab_name)
+        if getattr(a, "vocab_prefix", None):
+            dec["vocabulary"]["prefix"] = a.vocab_prefix
     return raw
 
 
@@ -186,6 +188,7 @@ def main() -> None:
     ap.add_argument("--vocab-mode", choices=["prompt", "hotwords"], default="prompt")
     ap.add_argument("--vocab-groups", help="only terms of these groups, comma-separated (e.g. company)")
     ap.add_argument("--vocab-name", help="label stored with the vocabulary (default: the file name)")
+    ap.add_argument("--vocab-prefix", help='words before the term list, e.g. "Glossary:"')
     ap.add_argument("--worker-concurrency", type=int, help="Celery workers that processed the runs (required)")
     ap.add_argument("--results-dir", help="default: results/CPU or results/GPU by device")
     ap.add_argument("--limit", type=int, help="only the first N files (smoke test)")
