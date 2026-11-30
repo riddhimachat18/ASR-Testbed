@@ -1,0 +1,325 @@
+{
+  "model": "faster-whisper-base",
+  "dataset": "librispeech-test-clean",
+  "files": 100,
+  "device": "cuda",
+  "ram_mb": 64,
+  "measured_at": "2026-11-30T00:27:29.838455+00:00",
+  "workloads": {
+    "A": {
+      "off": {
+        "requests": 100,
+        "wall_ms": {
+          "mean": 270.87,
+          "p50": 237.2,
+          "p95": 539.34,
+          "sum": 27086.7
+        },
+        "encoder_ms": {
+          "mean": 36.75,
+          "p50": 29.89,
+          "p95": 60.93,
+          "sum": 3675.5
+        },
+        "mismatches": 0,
+        "mismatch_examples": []
+      },
+      "disk": {
+        "requests": 100,
+        "wall_ms": {
+          "mean": 293.91,
+          "p50": 260.07,
+          "p95": 594.83,
+          "sum": 29391.0
+        },
+        "encoder_ms": {
+          "mean": 51.13,
+          "p50": 45.33,
+          "p95": 95.71,
+          "sum": 5112.9
+        },
+        "mismatches": 0,
+        "mismatch_examples": [],
+        "cache": {
+          "ram_items": 0,
+          "ram_mb": 0.0,
+          "disk_mb": 165.5,
+          "ram": {
+            "hits": 0,
+            "read_s": 0.0,
+            "evictions": 0,
+            "writes": 0
+          },
+          "disk": {
+            "hits": 0,
+            "read_s": 0.0,
+            "evictions": 0,
+            "writes": 113
+          },
+          "object": {
+            "hits": 0,
+            "read_s": 0.0,
+            "evictions": 0,
+            "writes": 0
+          },
+          "miss": {
+            "count": 113
+          }
+        }
+      },
+      "ram+disk": {
+        "requests": 100,
+        "wall_ms": {
+          "mean": 288.97,
+          "p50": 257.84,
+          "p95": 601.1,
+          "sum": 28897.0
+        },
+        "encoder_ms": {
+          "mean": 48.81,
+          "p50": 43.47,
+          "p95": 92.24,
+          "sum": 4881.3
+        },
+        "mismatches": 0,
+        "mismatch_examples": [],
+        "cache": {
+          "ram_items": 0,
+          "ram_mb": 0.0,
+          "disk_mb": 165.5,
+          "ram": {
+            "hits": 0,
+            "read_s": 0.0,
+            "evictions": 0,
+            "writes": 0
+          },
+          "disk": {
+            "hits": 0,
+            "read_s": 0.0,
+            "evictions": 0,
+            "writes": 113
+          },
+          "object": {
+            "hits": 0,
+            "read_s": 0.0,
+            "evictions": 0,
+            "writes": 0
+          },
+          "miss": {
+            "count": 113
+          }
+        }
+      }
+    },
+    "B": {
+      "off": {
+        "requests": 300,
+        "wall_ms": {
+          "mean": 251.21,
+          "p50": 204.9,
+          "p95": 526.63,
+          "sum": 75362.3
+        },
+        "encoder_ms": {
+          "mean": 32.88,
+          "p50": 29.45,
+          "p95": 59.06,
+          "sum": 9863.1
+        },
+        "mismatches": 0,
+        "mismatch_examples": []
+      },
+      "disk": {
+        "requests": 300,
+        "wall_ms": {
+          "mean": 255.11,
+          "p50": 226.78,
+          "p95": 550.48,
+          "sum": 76533.4
+        },
+        "encoder_ms": {
+          "mean": 29.01,
+          "p50": 24.56,
+          "p95": 68.19,
+          "sum": 8702.8
+        },
+        "mismatches": 0,
+        "mismatch_examples": [],
+        "cache": {
+          "ram_items": 0,
+          "ram_mb": 0.0,
+          "disk_mb": 171.4,
+          "ram": {
+            "hits": 0,
+            "read_s": 0.0,
+            "evictions": 0,
+            "writes": 0
+          },
+          "disk": {
+            "hits": 216,
+            "read_s": 2.530834400211461,
+            "evictions": 0,
+            "writes": 117
+          },
+          "object": {
+            "hits": 0,
+            "read_s": 0.0,
+            "evictions": 0,
+            "writes": 0
+          },
+          "miss": {
+            "count": 117
+          }
+        }
+      },
+      "ram+disk": {
+        "requests": 300,
+        "wall_ms": {
+          "mean": 238.99,
+          "p50": 203.77,
+          "p95": 494.79,
+          "sum": 71698.2
+        },
+        "encoder_ms": {
+          "mean": 28.78,
+          "p50": 25.87,
+          "p95": 61.96,
+          "sum": 8635.0
+        },
+        "mismatches": 0,
+        "mismatch_examples": [],
+        "cache": {
+          "ram_items": 43,
+          "ram_mb": 63.0,
+          "disk_mb": 171.4,
+          "ram": {
+            "hits": 104,
+            "read_s": 0.0,
+            "evictions": 69,
+            "writes": 112
+          },
+          "disk": {
+            "hits": 112,
+            "read_s": 2.5123359999852255,
+            "evictions": 0,
+            "writes": 117
+          },
+          "object": {
+            "hits": 0,
+            "read_s": 0.0,
+            "evictions": 0,
+            "writes": 0
+          },
+          "miss": {
+            "count": 117
+          }
+        }
+      }
+    },
+    "C": {
+      "off": {
+        "requests": 300,
+        "wall_ms": {
+          "mean": 251.92,
+          "p50": 260.0,
+          "p95": 423.28,
+          "sum": 75576.5
+        },
+        "encoder_ms": {
+          "mean": 32.33,
+          "p50": 30.52,
+          "p95": 59.81,
+          "sum": 9699.3
+        },
+        "mismatches": 0,
+        "mismatch_examples": []
+      },
+      "disk": {
+        "requests": 300,
+        "wall_ms": {
+          "mean": 249.45,
+          "p50": 247.6,
+          "p95": 433.85,
+          "sum": 74835.3
+        },
+        "encoder_ms": {
+          "mean": 19.19,
+          "p50": 5.09,
+          "p95": 56.86,
+          "sum": 5757.9
+        },
+        "mismatches": 0,
+        "mismatch_examples": [],
+        "cache": {
+          "ram_items": 0,
+          "ram_mb": 0.0,
+          "disk_mb": 108.4,
+          "ram": {
+            "hits": 0,
+            "read_s": 0.0,
+            "evictions": 0,
+            "writes": 0
+          },
+          "disk": {
+            "hits": 243,
+            "read_s": 1.3799341993872076,
+            "evictions": 0,
+            "writes": 74
+          },
+          "object": {
+            "hits": 0,
+            "read_s": 0.0,
+            "evictions": 0,
+            "writes": 0
+          },
+          "miss": {
+            "count": 74
+          }
+        }
+      },
+      "ram+disk": {
+        "requests": 300,
+        "wall_ms": {
+          "mean": 246.69,
+          "p50": 248.87,
+          "p95": 440.2,
+          "sum": 74007.8
+        },
+        "encoder_ms": {
+          "mean": 18.18,
+          "p50": 3.19,
+          "p95": 59.05,
+          "sum": 5453.4
+        },
+        "mismatches": 0,
+        "mismatch_examples": [],
+        "cache": {
+          "ram_items": 43,
+          "ram_mb": 63.0,
+          "disk_mb": 108.4,
+          "ram": {
+            "hits": 200,
+            "read_s": 0.0,
+            "evictions": 0,
+            "writes": 43
+          },
+          "disk": {
+            "hits": 43,
+            "read_s": 0.9395037001231685,
+            "evictions": 0,
+            "writes": 74
+          },
+          "object": {
+            "hits": 0,
+            "read_s": 0.0,
+            "evictions": 0,
+            "writes": 0
+          },
+          "miss": {
+            "count": 74
+          }
+        }
+      }
+    }
+  }
+}
