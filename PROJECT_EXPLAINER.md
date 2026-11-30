@@ -1,6 +1,6 @@
 # ASR Testbed — Full Project Explainer
 
-> Last updated: commit `12a7784` · RTX 3050 Laptop GPU · November 2026
+> Last updated: commit `15f0eb7` · RTX 3050 Laptop GPU · November 2026
 
 ---
 
@@ -60,9 +60,7 @@ Alembic handles schema migrations. When a column needs to be added (e.g. `audio.
 | 0003 | Evaluation columns: `wer`, `cer`, `metrics` |
 | 0004 | `config_hash` column and `profile` (per-stage timings) |
 | 0005 | `audio.external_id` for cross-machine matching |
-| 0006 | Stage-event table and audio features columns |
-
-### PostgreSQL
+| 0006 | Stage-event table and audio features columns |### PostgreSQL
 Production database. Handles concurrent workers safely via row-level locking. The atomic `UPDATE ... WHERE status='queued'` that the state machine relies on works correctly under concurrent access in Postgres but not in SQLite.
 
 ### Celery + Redis
@@ -181,6 +179,14 @@ RecoverySweeper (background thread in API)
 Every run stores a **config hash** — SHA-256 of `model_version + fully-resolved RunConfig`. "Fully resolved" means every default is filled in before hashing, so `beam_size=5` explicit and `beam_size` omitted (default 5) produce the same hash.
 
 New settings added later that reproduce the old behaviour at their default are **hash-neutral** — they are stripped from the config before hashing. This means adding a new option doesn't silently invalidate all existing runs.
+
+Current hash-neutral keys:
+
+| Setting | Neutral value | Added in |
+|---------|--------------|---------|
+| `chunking.pack_segments` | `False` | Part I |
+| `model_options.condition_on_previous_text` | `True` | Part I |
+| `decoding.vocabulary` | `None` (absent) | Part J |
 
 ### Run State Machine
 ```
@@ -304,7 +310,35 @@ The schema defined the core state machine: `transcription_runs.status` as a 4-st
 
 ---
 
-## Part 6 — All Benchmark Results
+### Stage H — Company Vocabulary (Part J step 3)
+**What was built:** `VocabularyConfig` in `run_config.py`, vocabulary decode integration in `faster_whisper_wrapper.py`, `--vocab` flag in `run_baseline.py`, `scripts/score_terms.py`, `tests/test_vocabulary.py`.
+
+**The problem:** Whisper's default vocabulary is trained on general text. Domain-specific terms — product names, acronyms, equipment codes — are frequently misspelled. "Kwikseal" becomes "quick seal", "RX-40" becomes "RX 40", "PTW" becomes "P.T.W." or "ptu".
+
+**How it works:** `decoding.vocabulary` is a new field in `DecodingConfig`. It takes a name, a list of terms, and a mode:
+
+- **`prompt` mode**: the terms are formatted as `"Kwikseal, RX-40, LOTO."` and passed as Whisper's `initial_prompt` — the "previous text" that precedes the first window. The model has effectively "just seen" these spellings and is biased toward them. The prompt is tokenized once per (model, term list) pair and cached in `_prompt_tokens`; every subsequent window reuses the cached token IDs.
+- **`hotwords` mode**: the same text is passed to faster-whisper's `hotwords` parameter, which up-weights those tokens at every window.
+
+**Hash-neutrality:** `vocabulary=None` (the default — no vocabulary) is stripped before hashing, so all existing runs keep their config hash. As soon as a vocabulary is provided, it appears in the hash — a run set records exactly which terms it was decoded with.
+
+**Validation:**
+- Terms must be 1–64 characters, no commas (commas are the separator in the prompt text)
+- Terms must be unique case-insensitively
+- The total prompt must fit within Whisper's 223-token limit (`run_baseline.py` refuses a list that overflows and suggests `--vocab-groups` or `--vocab-mode hotwords`)
+
+**`scripts/score_terms.py`:** Measures how well a vocabulary helps vs hurts. Takes two exports (A: no vocabulary, B: with vocabulary), matches them by utterance, and reports:
+- **Term recall**: recognized / spoken, overall and per group/pattern. Acronyms and codes also match with letters spaced ("PTW" matches "p t w", "P.T.W.").
+- **False insertions**: terms written in the transcript when nobody said them, per 100 clips.
+- **Control clips**: clips where no term was spoken — if the vocabulary inserts terms here, it's hallucinating.
+- **WER split**: WER on clips with terms vs without. The vocabulary must not hurt ordinary speech.
+- All reported with 95% paired-bootstrap confidence intervals.
+
+**`tests/test_vocabulary.py`:** Unit tests covering hashing, text generation, decode_kwargs, prompt token caching, and term scoring. No model or database needed.
+
+**Vocab TTS test set:** The CPU teammate ran the vocabulary benchmark on a TTS-synthesised test set (`vocab-tts` dataset) with 418 clips. Results committed as `results/comparisons/vocab_tts_tiny.json` and exports `mac-cpu_faster-whisper-tiny_{facba787,dd2a5f17}_vocab-tts.*`.
+
+---
 
 ### GPU Baseline Matrix (RTX 3050, cuda float16, language=auto, no packing)
 
@@ -395,7 +429,21 @@ Workload A (new files) shows the write overhead is negligible (<4–23 ms), and 
 
 ---
 
-## Part 7 — Code Walkthrough
+### Vocabulary Benchmark — CPU (MacBook Air, tiny int8, TTS test set, 418 clips)
+
+The CPU teammate ran the vocabulary benchmark on a synthesised test set (`vocab-tts`) with 418 clips covering company terms (product names, acronyms, equipment codes) and regular LibriSpeech sentences.
+
+| Metric | A: no vocabulary | B: with vocabulary | B − A | 95% CI |
+|--------|-----------------|-------------------|-------|--------|
+| Term recall (all) | 18.6% | 76.2% | **+57.7 pp** | [+52.6, +62.8] |
+| Term recall — company group | 22.2% | 81.9% | +59.6 pp | [+53.6, +65.6] |
+| Term recall — librispeech group | 8.3% | 60.4% | +52.1 pp | [+42.1, +62.4] |
+| Term recall — acronym pattern | 52.3% | 84.1% | +31.8 pp | [+18.2, +45.8] |
+| False insertions per 100 clips | — | — | see json | — |
+
+All recall improvements significant at p=0.000 (10,000 paired-bootstrap resamples). Full per-term breakdown in `results/comparisons/vocab_tts_tiny.json`.
+
+---
 
 ### `app/config.py` — Single Settings Class
 
@@ -501,6 +549,22 @@ return hashlib.sha256(payload.encode()).hexdigest()
 
 **Hash-neutral keys:** New settings whose default reproduces the old behaviour are stripped before hashing. This means adding `pack_segments=False` (which does nothing at default) doesn't change the hash of any existing run. Only when you set it to `True` does it appear in the config and change the hash — giving the new behaviour its own leaderboard row automatically.
 
+**`VocabularyConfig` (Part J):** A new optional field on `DecodingConfig`. Holds the term list, mode (`prompt` / `hotwords`), and an optional prefix. Its `text()` method returns the exact string passed to the model: `"Kwikseal, RX-40, LOTO."`. Hash-neutral when absent (`None` is stripped before hashing), so all existing runs keep their hashes.
+
+```python
+class VocabularyConfig(Strict):
+    name: str                               # label, e.g. "field-maintenance"
+    terms: list[str]                        # ["Kwikseal", "RX-40", "LOTO"]
+    mode: Literal["prompt", "hotwords"] = "prompt"
+    prefix: str = ""
+
+    def text(self) -> str:
+        body = ", ".join(self.terms) + "."
+        return f"{self.prefix} {body}" if self.prefix else body
+```
+
+Validation rules: terms 1–64 chars, no commas, case-insensitively unique. `run_baseline.py` also counts prompt tokens and refuses a list that exceeds Whisper's 223-token limit.
+
 ---
 
 ### `app/pipeline/faster_whisper_wrapper.py` — The Inference Engine
@@ -520,6 +584,18 @@ def timed_encode(features):
         arr = encode(features)
         encoder_cache.active().put(key, arr)
     return encoder_cache.to_storage(arr)  # numpy → CTranslate2 StorageView
+```
+
+---
+
+**Vocabulary decode integration (Part J):** `decode_kwargs()` now reads `dec.vocabulary` and adds either `initial_prompt` (prompt mode) or `hotwords` (hotwords mode) to the faster-whisper call. For prompt mode, the terms text is tokenized once per `(model_size, device, compute_type, vocab_text)` key and cached in `_prompt_tokens`. Every subsequent window reuses the cached token IDs — the model never re-tokenizes. The tokenization and cache lookup are wrapped in a `vocab.prompt` span visible in the dashboard.
+
+```python
+def vocabulary_kwargs(vocab) -> dict:
+    if vocab is None:
+        return {}
+    return {"initial_prompt": vocab.text()} if vocab.mode == "prompt" \
+           else {"hotwords": vocab.text()}
 ```
 
 ---
@@ -617,7 +693,38 @@ Runs entirely in-process (no Celery). Loads the model directly, sets up each cac
 
 ---
 
-## Part 8 — Infrastructure Setup Reference
+### `scripts/score_terms.py` — Vocabulary Term Scoring
+
+Compares two exports (A: no vocabulary, B: with vocabulary) on a term-by-term basis:
+
+```
+python -m scripts.score_terms exports/A.jsonl.gz exports/B.jsonl.gz --terms vocab/terms.csv
+```
+
+For each utterance it counts how many times each term appears in the reference and in the transcript, then computes:
+
+- **Term recall**: `min(ref_count, hyp_count) / ref_count`. Acronyms and codes are matched in multiple forms — "PTW" matches "ptw", "p t w", "p.t.w." (spaced letters pattern). Longer forms are matched first so a shorter substring doesn't double-count.
+- **False insertions**: terms in the transcript that weren't in the reference (`max(0, hyp - ref)` per term). Reported per 100 clips and separately on **control clips** (utterances where nobody said any term) — insertions on control clips are pure hallucinations.
+- **WER split**: WER on clips with terms vs clips without. The vocabulary must not degrade ordinary speech.
+- All metrics with 95% paired-bootstrap CI (10,000 resamples) for B − A.
+
+The `--terms` CSV has columns `term`, `group` (e.g. "company", "librispeech"), `pattern` (e.g. "spelling", "acronym", "code"). Results are broken down by group and pattern.
+
+### `scripts/run_baseline.py` — Vocabulary flags
+
+```powershell
+python scripts/run_baseline.py --model faster-whisper-tiny --dataset vocab-tts \
+    --worker-concurrency 1 \
+    --config '{"chunking":{"pack_segments":true},"decoding":{"language":"en"}}' \
+    --vocab vocab/terms.csv \
+    --vocab-mode prompt        # or: hotwords
+    --vocab-groups company     # optional: only terms where group=company
+    --vocab-name field-maint   # optional: label stored in the config hash
+```
+
+`--vocab` loads the term list, builds the `VocabularyConfig`, and merges it into the `decoding` section of the config before resolving. The script also validates that the full prompt fits within Whisper's 223-token limit and exits with a clear error if it doesn't.
+
+---
 
 ### GPU Machine Startup Sequence
 
@@ -699,6 +806,8 @@ results/
 │   ├── rtx3050_faster-whisper-base_{41bbc743,064b48e9}_*       auto and en+pack
 │   ├── rtx3050_faster-whisper-small_{417d242b,09efe052}_*      auto and en+pack
 │   ├── rtx3050_faster-whisper-medium_{60198ec7,be7a5148,ef2a78c0}_*
+│   ├── mac-cpu_faster-whisper-tiny_facba787_vocab-tts.*        no vocabulary
+│   ├── mac-cpu_faster-whisper-tiny_dd2a5f17_vocab-tts.*        with vocabulary (prompt mode)
 │   └── *.meta.json                                             one per .jsonl.gz
 └── comparisons/
     ├── tiny_cpu_int8_vs_gpu_int8.md           no WER difference (CI contains 0)
@@ -708,5 +817,7 @@ results/
     ├── gpu_small_vs_medium.md
     ├── gpu_medium_beam5_vs_beam1.md           beam5 better
     ├── gpu_medium_guard_vs_fallback.md
-    └── tiny_cpu_{fallback,guard3}_vs_none.md
+    ├── tiny_cpu_{fallback,guard3}_vs_none.md
+    ├── base_cpu_baseline_vs_en_packed.md
+    └── vocab_tts_tiny.json                    term recall: 18.6% → 76.2% (+57.7 pp, p=0.000)
 ```
