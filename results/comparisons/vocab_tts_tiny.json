@@ -1,0 +1,725 @@
+{
+ "a": "results/exports/mac-cpu_faster-whisper-tiny_facba787_vocab-tts.jsonl.gz",
+ "b": "results/exports/mac-cpu_faster-whisper-tiny_dd2a5f17_vocab-tts.jsonl.gz",
+ "clips": 418,
+ "recall": {
+  "all": {
+   "spoken": 366,
+   "a": 0.1858,
+   "b": 0.7623,
+   "b_minus_a": 0.5765,
+   "ci95": [
+    0.5256,
+    0.6279
+   ],
+   "p": 0.0
+  },
+  "group: company": {
+   "spoken": 270,
+   "a": 0.2222,
+   "b": 0.8185,
+   "b_minus_a": 0.5963,
+   "ci95": [
+    0.5356,
+    0.6559
+   ],
+   "p": 0.0
+  },
+  "group: librispeech": {
+   "spoken": 96,
+   "a": 0.0833,
+   "b": 0.6042,
+   "b_minus_a": 0.5208,
+   "ci95": [
+    0.4211,
+    0.6237
+   ],
+   "p": 0.0
+  },
+  "pattern: acronym": {
+   "spoken": 44,
+   "a": 0.5227,
+   "b": 0.8409,
+   "b_minus_a": 0.3182,
+   "ci95": [
+    0.1818,
+    0.4583
+   ],
+   "p": 0.0
+  },
+  "pattern: compound": {
+   "spoken": 56,
+   "a": 0.0,
+   "b": 0.8929,
+   "b_minus_a": 0.8929,
+   "ci95": [
+    0.8039,
+    0.9667
+   ],
+   "p": 0.0
+  },
+  "pattern: compound + spelling": {
+   "spoken": 10,
+   "a": 0.0,
+   "b": 0.4,
+   "b_minus_a": 0.4,
+   "ci95": [
+    0.0909,
+    0.75
+   ],
+   "p": 0.0412
+  },
+  "pattern: compound name": {
+   "spoken": 10,
+   "a": 0.0,
+   "b": 1.0,
+   "b_minus_a": 1.0,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.0
+  },
+  "pattern: homophone": {
+   "spoken": 12,
+   "a": 0.0,
+   "b": 0.4167,
+   "b_minus_a": 0.4167,
+   "ci95": [
+    0.125,
+    0.7273
+   ],
+   "p": 0.015
+  },
+  "pattern: part code": {
+   "spoken": 22,
+   "a": 0.9091,
+   "b": 1.0,
+   "b_minus_a": 0.0909,
+   "ci95": [
+    -0.0,
+    0.2353
+   ],
+   "p": 0.2732
+  },
+  "pattern: rare name": {
+   "spoken": 114,
+   "a": 0.1053,
+   "b": 0.6667,
+   "b_minus_a": 0.5614,
+   "ci95": [
+    0.4717,
+    0.6532
+   ],
+   "p": 0.0
+  },
+  "pattern: rare word": {
+   "spoken": 14,
+   "a": 0.1429,
+   "b": 0.7857,
+   "b_minus_a": 0.6429,
+   "ci95": [
+    0.3636,
+    0.9
+   ],
+   "p": 0.0004
+  },
+  "pattern: rare word / homophone": {
+   "spoken": 10,
+   "a": 0.7,
+   "b": 1.0,
+   "b_minus_a": 0.3,
+   "ci95": [
+    -0.0,
+    0.6004
+   ],
+   "p": 0.1014
+  },
+  "pattern: unusual spelling": {
+   "spoken": 74,
+   "a": 0.0541,
+   "b": 0.7297,
+   "b_minus_a": 0.6757,
+   "ci95": [
+    0.56,
+    0.7841
+   ],
+   "p": 0.0
+  }
+ },
+ "per_term": {
+  "Kwikseal": {
+   "spoken": 14,
+   "a": 0.0,
+   "b": 1.0,
+   "b_minus_a": 1.0,
+   "ci95": [
+    1.0,
+    1.0
+   ],
+   "p": 0.0
+  },
+  "Hydralyne": {
+   "spoken": 12,
+   "a": 0.0,
+   "b": 1.0,
+   "b_minus_a": 1.0,
+   "ci95": [
+    1.0,
+    1.0
+   ],
+   "p": 0.0
+  },
+  "Torqline": {
+   "spoken": 12,
+   "a": 0.0,
+   "b": 0.9167,
+   "b_minus_a": 0.9167,
+   "ci95": [
+    0.7143,
+    1.0
+   ],
+   "p": 0.0
+  },
+  "Bryteweld": {
+   "spoken": 10,
+   "a": 0.0,
+   "b": 0.2,
+   "b_minus_a": 0.2,
+   "ci95": [
+    -0.0,
+    0.5
+   ],
+   "p": 0.264
+  },
+  "Zephyrline": {
+   "spoken": 10,
+   "a": 0.0,
+   "b": 1.0,
+   "b_minus_a": 1.0,
+   "ci95": [
+    1.0,
+    1.0
+   ],
+   "p": 0.0
+  },
+  "Gearwell": {
+   "spoken": 12,
+   "a": 0.0,
+   "b": 0.8333,
+   "b_minus_a": 0.8333,
+   "ci95": [
+    0.5833,
+    1.0
+   ],
+   "p": 0.0
+  },
+  "Pumpgard": {
+   "spoken": 10,
+   "a": 0.0,
+   "b": 0.4,
+   "b_minus_a": 0.4,
+   "ci95": [
+    0.0909,
+    0.75
+   ],
+   "p": 0.0412
+  },
+  "Valvecrest": {
+   "spoken": 12,
+   "a": 0.0,
+   "b": 0.8333,
+   "b_minus_a": 0.8333,
+   "ci95": [
+    0.5881,
+    1.0
+   ],
+   "p": 0.0002
+  },
+  "Stormbay": {
+   "spoken": 10,
+   "a": 0.0,
+   "b": 1.0,
+   "b_minus_a": 1.0,
+   "ci95": [
+    1.0,
+    1.0
+   ],
+   "p": 0.0
+  },
+  "Ironmead": {
+   "spoken": 10,
+   "a": 0.0,
+   "b": 1.0,
+   "b_minus_a": 1.0,
+   "ci95": [
+    1.0,
+    1.0
+   ],
+   "p": 0.0
+  },
+  "Marrowgate": {
+   "spoken": 10,
+   "a": 0.0,
+   "b": 1.0,
+   "b_minus_a": 1.0,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.0
+  },
+  "Vorstadt": {
+   "spoken": 10,
+   "a": 0.0,
+   "b": 0.3,
+   "b_minus_a": 0.3,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.0958
+  },
+  "Quillaby": {
+   "spoken": 12,
+   "a": 0.5,
+   "b": 0.75,
+   "b_minus_a": 0.25,
+   "ci95": [
+    -0.0,
+    0.5385
+   ],
+   "p": 0.0932
+  },
+  "Okonmar": {
+   "spoken": 12,
+   "a": 0.0,
+   "b": 0.75,
+   "b_minus_a": 0.75,
+   "ci95": [
+    0.4615,
+    1.0
+   ],
+   "p": 0.0
+  },
+  "Tessaly": {
+   "spoken": 8,
+   "a": 0.0,
+   "b": 0.875,
+   "b_minus_a": 0.875,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.001
+  },
+  "Ostrander": {
+   "spoken": 8,
+   "a": 0.25,
+   "b": 1.0,
+   "b_minus_a": 0.75,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.004
+  },
+  "LOTO": {
+   "spoken": 10,
+   "a": 0.0,
+   "b": 0.4,
+   "b_minus_a": 0.4,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.0372
+  },
+  "PTW": {
+   "spoken": 12,
+   "a": 0.8333,
+   "b": 1.0,
+   "b_minus_a": 0.1667,
+   "ci95": [
+    -0.0,
+    0.4167
+   ],
+   "p": 0.274
+  },
+  "CMMS": {
+   "spoken": 12,
+   "a": 0.4167,
+   "b": 0.9167,
+   "b_minus_a": 0.5,
+   "ci95": [
+    0.2,
+    0.8
+   ],
+   "p": 0.006
+  },
+  "MTBF": {
+   "spoken": 10,
+   "a": 0.8,
+   "b": 1.0,
+   "b_minus_a": 0.2,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.2722
+  },
+  "RX-40": {
+   "spoken": 12,
+   "a": 0.8333,
+   "b": 1.0,
+   "b_minus_a": 0.1667,
+   "ci95": [
+    -0.0,
+    0.4167
+   ],
+   "p": 0.2732
+  },
+  "TQ-9": {
+   "spoken": 10,
+   "a": 1.0,
+   "b": 1.0,
+   "b_minus_a": 0.0,
+   "ci95": [
+    -0.0,
+    -0.0
+   ],
+   "p": 1.0
+  },
+  "sheave": {
+   "spoken": 10,
+   "a": 0.7,
+   "b": 1.0,
+   "b_minus_a": 0.3,
+   "ci95": [
+    -0.0,
+    0.6004
+   ],
+   "p": 0.1014
+  },
+  "weir": {
+   "spoken": 12,
+   "a": 0.0,
+   "b": 0.4167,
+   "b_minus_a": 0.4167,
+   "ci95": [
+    0.125,
+    0.7273
+   ],
+   "p": 0.015
+  },
+  "sprag": {
+   "spoken": 10,
+   "a": 0.2,
+   "b": 0.8,
+   "b_minus_a": 0.6,
+   "ci95": [
+    0.25,
+    0.9
+   ],
+   "p": 0.0068
+  },
+  "boolooroo": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.75,
+   "b_minus_a": 0.75,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.0576
+  },
+  "montfichet": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 1.0,
+   "b_minus_a": 1.0,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.0
+  },
+  "uncas": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.75,
+   "b_minus_a": 0.75,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.0614
+  },
+  "fitzooth": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.25,
+   "b_minus_a": 0.25,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.6838
+  },
+  "conseil": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.0,
+   "b_minus_a": 0.0,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 1.0
+  },
+  "warrenton": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.75,
+   "b_minus_a": 0.75,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.0606
+  },
+  "phronsie": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.0,
+   "b_minus_a": 0.0,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 1.0
+  },
+  "jago": {
+   "spoken": 4,
+   "a": 1.0,
+   "b": 1.0,
+   "b_minus_a": 0.0,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 1.0
+  },
+  "kaffar": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.75,
+   "b_minus_a": 0.75,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.0642
+  },
+  "wylder": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.0,
+   "b_minus_a": 0.0,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 1.0
+  },
+  "battleaxe": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 1.0,
+   "b_minus_a": 1.0,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.0
+  },
+  "margolotte": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.75,
+   "b_minus_a": 0.75,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.0626
+  },
+  "silvia": {
+   "spoken": 4,
+   "a": 0.25,
+   "b": 0.5,
+   "b_minus_a": 0.25,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.7038
+  },
+  "soames": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.75,
+   "b_minus_a": 0.75,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.062
+  },
+  "stuteley": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.0,
+   "b_minus_a": 0.0,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 1.0
+  },
+  "mainhall": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.75,
+   "b_minus_a": 0.75,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.0602
+  },
+  "rodolfo": {
+   "spoken": 4,
+   "a": 0.75,
+   "b": 0.75,
+   "b_minus_a": 0.0,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 1.0
+  },
+  "poyser": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 1.0,
+   "b_minus_a": 1.0,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.0
+  },
+  "servadac": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.75,
+   "b_minus_a": 0.75,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.0636
+  },
+  "timaeus": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.5,
+   "b_minus_a": 0.5,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.241
+  },
+  "gamewell": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.75,
+   "b_minus_a": 0.75,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.0692
+  },
+  "ichthyosaurus": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.75,
+   "b_minus_a": 0.75,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.0572
+  },
+  "dobryna": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.5,
+   "b_minus_a": 0.5,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.234
+  },
+  "thorkel": {
+   "spoken": 4,
+   "a": 0.0,
+   "b": 0.5,
+   "b_minus_a": 0.5,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "p": 0.2224
+  }
+ },
+ "false_insertions_per_100_clips": {
+  "a": 0.0,
+  "b": 0.48,
+  "ci95": [
+   0.0,
+   0.012
+  ],
+  "p": 0.269
+ },
+ "control_clips_with_a_false_term": {
+  "clips": 120,
+  "a": 0,
+  "b": 0
+ },
+ "wer_clips_with_terms": {
+  "clips": 298,
+  "a": 0.2343,
+  "b": 0.0956,
+  "ci95": [
+   -0.155,
+   -0.1225
+  ],
+  "p": 0.0
+ },
+ "wer_clips_without_terms": {
+  "clips": 120,
+  "a": 0.0456,
+  "b": 0.0474,
+  "ci95": [
+   -0.0046,
+   0.0082
+  ],
+  "p": 0.6476
+ }
+}

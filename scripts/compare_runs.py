@@ -48,8 +48,10 @@ def paired_bootstrap(ref: np.ndarray, ea: np.ndarray, eb: np.ndarray, iters: int
     for start in range(0, iters, chunk):
         idx = rng.integers(0, n, size=(min(chunk, iters - start), n))
         r = ref[idx].sum(axis=1)
-        diffs.append(eb[idx].sum(axis=1) / r - ea[idx].sum(axis=1) / r)
+        with np.errstate(invalid="ignore", divide="ignore"):  # a resample with no reference words is skipped
+            diffs.append(eb[idx].sum(axis=1) / r - ea[idx].sum(axis=1) / r)
     d = np.concatenate(diffs)
+    d = d[np.isfinite(d)]
     lo, hi = np.percentile(d, [2.5, 97.5])
     p = min(1.0, 2 * min(float((d <= 0).mean()), float((d >= 0).mean())))
     return {"ci95": (float(lo), float(hi)), "p": p, "iters": iters}
