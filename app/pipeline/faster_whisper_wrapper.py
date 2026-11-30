@@ -278,6 +278,34 @@ def _read_chunk_bytes(wav_stream: BinaryIO, start_s: float, end_s: float, sample
     return buf.getvalue()
 
 
+def vocabulary_kwargs(vocab) -> dict:
+    """faster-whisper arguments for a Part J vocabulary (none without one)."""
+    if vocab is None:
+        return {}
+    return {"initial_prompt": vocab.text()} if vocab.mode == "prompt" else {"hotwords": vocab.text()}
+
+
+PROMPT_MAX_TOKENS = 223  # Whisper keeps the last n_text_ctx // 2 - 1 prompt tokens; earlier ones are dropped
+_prompt_tokens: dict[tuple, list[int]] = {}
+_prompt_lock = threading.Lock()
+
+
+def prompt_tokens(model, model_key: tuple, text: str) -> tuple[list[int], bool]:
+    """The initial prompt as token ids, tokenized once per (model, text) and reused for every window and file.
+    Same tokens faster-whisper makes from the string (" " + text.strip()), so the transcript cannot change."""
+    key = (model_key, text)
+    with _prompt_lock:
+        toks = _prompt_tokens.get(key)
+    if toks is not None:
+        return toks, True
+    toks = model.hf_tokenizer.encode(" " + text.strip(), add_special_tokens=False).ids
+    with _prompt_lock:
+        if len(_prompt_tokens) > 64:
+            _prompt_tokens.clear()
+        _prompt_tokens[key] = toks
+    return toks, False
+
+
 class FasterWhisperWrapper(ModelWrapper):
     """faster-whisper transcriber, VAD-chunked, with chunk-and-stitch.
 
@@ -315,7 +343,8 @@ class FasterWhisperWrapper(ModelWrapper):
                 "repetition_penalty": float(opts.get("repetition_penalty", 1.0)),
                 "condition_on_previous_text": bool(opts.get("condition_on_previous_text", True)),
                 "vad_filter": False,  # our own VAD chunking runs upstream
-                "word_timestamps": False}
+                "word_timestamps": False,
+                **vocabulary_kwargs(dec.vocabulary)}
 
     def transcribe(self, audio: BinaryIO, config: RunConfig, prepared: Prepared | None = None) -> str:
         device, compute_type = self.resolve_hardware(config)
@@ -323,6 +352,13 @@ class FasterWhisperWrapper(ModelWrapper):
                   cold=not is_loaded(self.model_size, device, compute_type)):
             model = _get_model(self.model_size, device, compute_type)
         kwargs = self.decode_kwargs(config)
+        vocab_stats = {}
+        if "initial_prompt" in kwargs:
+            with span("vocab.prompt") as a:
+                toks, hit = prompt_tokens(model, (self.model_size, device, compute_type), kwargs["initial_prompt"])
+                a.update(hit=hit, tokens=len(toks))
+            kwargs["initial_prompt"] = toks
+            vocab_stats = {"vocab_tokens": len(toks), "vocab_truncated": len(toks) > PROMPT_MAX_TOKENS}
         base_temperature = config.decoding.temperature
         sample_rate = prepared.sample_rate if prepared else config.audio.sample_rate
         chunks = prepared.chunks if prepared else None
@@ -353,7 +389,7 @@ class FasterWhisperWrapper(ModelWrapper):
                         src = piece(chunk.start, chunk.end)
                     parts.append(self._transcribe_stream(model, src, kwargs, base_temperature, stats))
         text = " ".join(p for p in parts if p)
-        self.last_stats = {**stats, **output_stats(text)}  # one wrapper instance per run (registry.get)
+        self.last_stats = {**stats, **output_stats(text), **vocab_stats}  # one wrapper instance per run (registry.get)
         if _tls.encoder_cache is not None:  # which level answered each encoder call (ram/disk/object/miss)
             self.last_stats["encoder_cache"] = _tls.encoder_cache
         _tls.encoder_cache = None

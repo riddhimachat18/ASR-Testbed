@@ -207,7 +207,7 @@ const BUCKET_OF = {
   "vad.detect": "prepare", "chunk.plan": "prepare", "chunk.slice": "audio_io", "model.audio_decode": "audio_io",
   "model.features": "features", "model.encode": "encoder", "model.language_detect": "lang", "model.encode.lang": "lang",
   "model.decode": "decoder", "score": "score_db", "db.load": "score_db", "db.write": "score_db",
-  "cache.encoder": "prepare", "cache.encoder.store": "prepare", "inference": "other", "queue_wait": null,
+  "cache.encoder": "prepare", "cache.encoder.store": "prepare", "vocab.prompt": "prepare", "inference": "other", "queue_wait": null,
 };
 const bucketOf = (stage) => stage in BUCKET_OF ? BUCKET_OF[stage] : "other";
 const seriesColor = (i) => css("--s" + (i + 1));
@@ -217,7 +217,7 @@ const STAGE_LABEL = {
   "vad.detect": "VAD (miss)", "chunk.plan": "Chunk planning", "transcribe": "Transcribe (glue)", "model.get": "Model lookup / load",
   "chunk": "Chunk loop (glue)", "chunk.slice": "Chunk slice → WAV", "model.audio_decode": "Audio decode (PyAV)", "model.features": "Log-mel features",
   "model.encode": "Encoder", "model.language_detect": "Language detection", "model.encode.lang": "Encoder (language detection)",
-  "model.decode": "Decoder", "score": "Scoring", "cache.encoder": "Cache: encoder output", "cache.encoder.store": "Cache: store encoder output", "inference": "Inference (untraced)", "other": "Other",
+  "model.decode": "Decoder", "score": "Scoring", "cache.encoder": "Cache: encoder output", "cache.encoder.store": "Cache: store encoder output", "vocab.prompt": "Vocabulary prompt (tokens)", "inference": "Inference (untraced)", "other": "Other",
 };
 const label = (s) => STAGE_LABEL[s] || s;
 
@@ -556,7 +556,7 @@ function wordDiff(ref, hyp) {
 }
 
 // ── live feed (server-sent events) ───────────────────────────────────────────
-const LEAF = new Set(["queue_wait", "cache.encoder", "cache.encoder.store", "cache.chunks", "cache.resampled", "storage.open", "resample.build", "vad.detect", "chunk.plan", "chunk.slice", "model.audio_decode", "model.features", "model.encode", "model.decode", "score", "db.load", "db.write"]);
+const LEAF = new Set(["queue_wait", "vocab.prompt", "cache.encoder", "cache.encoder.store", "cache.chunks", "cache.resampled", "storage.open", "resample.build", "vad.detect", "chunk.plan", "chunk.slice", "model.audio_decode", "model.features", "model.encode", "model.decode", "score", "db.load", "db.write"]);
 function startLive() {
   const es = new EventSource(api("stream"));
   es.onopen = () => { $("liveDot").classList.add("on"); $("liveText").textContent = "live"; };

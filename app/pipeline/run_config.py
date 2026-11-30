@@ -15,7 +15,7 @@ import hashlib
 import json
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 
 class Strict(BaseModel):
@@ -61,11 +61,41 @@ class ChunkingConfig(Strict):
         return self
 
 
+class VocabularyConfig(Strict):
+    """Part J: company terms given to the decoder. Part of the config hash (it changes transcripts), so a run
+    set records exactly which terms it was decoded with.
+
+    prompt    the terms as Whisper's initial prompt ("previous text" before the first window): the model is
+              more likely to spell what it has just "seen". Tokenized once per model and term list.
+    hotwords  faster-whisper's hotwords: the same terms placed in the prompt slot of every window.
+    """
+    name: str = Field("custom", min_length=1, max_length=64)   # a label only, e.g. "field-maintenance"
+    terms: list[str] = Field(min_length=1, max_length=200)
+    mode: Literal["prompt", "hotwords"] = "prompt"
+    prefix: str = Field("", max_length=200)                    # optional words before the list, e.g. "Glossary:"
+
+    @field_validator("terms")
+    @classmethod
+    def _clean_terms(cls, v: list[str]) -> list[str]:
+        out = [t.strip() for t in v]
+        if any(not t or len(t) > 64 or "," in t for t in out):
+            raise ValueError("terms must be 1-64 characters, without commas")
+        if len({t.lower() for t in out}) != len(out):
+            raise ValueError("terms must be unique (case-insensitive)")
+        return out
+
+    def text(self) -> str:
+        """The exact text given to the model."""
+        body = ", ".join(self.terms) + "."
+        return f"{self.prefix.strip()} {body}" if self.prefix.strip() else body
+
+
 class DecodingConfig(Strict):
     beam_size: int = Field(5, ge=1, le=20)
     temperature: float = Field(0.0, ge=0, le=1)
     language: str | None = Field(None, pattern=r"^[a-z]{2,3}$")  # None = auto-detect
     task: Literal["transcribe", "translate"] = "transcribe"
+    vocabulary: VocabularyConfig | None = None  # Part J; hash-neutral when absent
 
 
 class RunConfig(Strict):
@@ -86,6 +116,7 @@ class NoOptions(Strict):
 HASH_NEUTRAL: tuple[tuple[tuple[str, ...], Any], ...] = (
     (("chunking", "pack_segments"), False),
     (("model_options", "condition_on_previous_text"), True),
+    (("decoding", "vocabulary"), None),
 )
 
 

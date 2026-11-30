@@ -166,3 +166,19 @@ Measure it on three access patterns (new audio, a decoding-config sweep, popular
 
     python -m scripts.replay_cache --model faster-whisper-tiny --limit 100
     python -m scripts.replay_cache --model faster-whisper-base --limit 100 --ram-mb 64
+
+## Company vocabulary
+
+`decoding.vocabulary` gives the decoder a list of company terms (part of the config hash, so a run set records
+exactly which terms it used):
+
+    {"decoding": {"language": "en", "vocabulary": {"name": "field-maintenance", "mode": "prompt",
+                                                   "terms": ["Kwikseal", "RX-40", "LOTO"]}}}
+
+`prompt` gives the terms as Whisper's initial prompt, tokenized once per model and term list and reused for every
+window (`vocab.prompt` in the trace); `hotwords` uses faster-whisper's hotwords. Whisper keeps only the last 223
+prompt tokens, so `run_baseline` refuses a longer list. Test set and scoring: `vocab/README.md`.
+
+    python scripts/run_baseline.py --model faster-whisper-tiny --dataset vocab-tts --worker-concurrency 1 \
+        --config '{"chunking":{"pack_segments":true},"decoding":{"language":"en"}}' --vocab vocab/terms.csv
+    python -m scripts.score_terms <export without vocabulary> <export with it> --terms vocab/terms.csv

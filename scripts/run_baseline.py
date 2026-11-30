@@ -14,6 +14,10 @@
     python scripts/run_baseline.py --model faster-whisper-tiny --no-submit --worker-concurrency 1
     python scripts/run_baseline.py --model faster-whisper-tiny --no-wait
 
+    # Part J: decode with a company term list (hashed into the config, so it is its own run set)
+    python scripts/run_baseline.py --model faster-whisper-tiny --dataset vocab-tts --worker-concurrency 1 \
+        --config '{"chunking":{"pack_segments":true},"decoding":{"language":"en"}}' --vocab vocab/terms.csv
+
 What it does
   1. Resolves the run config: --config JSON, overridden by --device/--compute-type/--beam-size/--temperature;
      unset hardware options take this machine's DEVICE/COMPUTE_TYPE. The config hash identifies the run set.
@@ -63,7 +67,38 @@ def build_raw_config(a) -> dict:
     for key, val in (("beam_size", a.beam_size), ("temperature", a.temperature)):
         if val is not None:
             dec[key] = val
+    if getattr(a, "vocab", None):
+        dec["vocabulary"] = vocabulary_from_csv(a.vocab, a.vocab_mode, a.vocab_groups, a.vocab_name)
     return raw
+
+
+def vocabulary_from_csv(path: str, mode: str = "prompt", groups: str | None = None, name: str | None = None) -> dict:
+    """decoding.vocabulary from a term list such as vocab/terms.csv (column 'term', optional 'group')."""
+    import csv
+    with open(path, newline="") as f:
+        rows = [r for r in csv.DictReader(f) if (r.get("term") or "").strip()]
+    if groups:
+        keep = {g.strip() for g in groups.split(",")}
+        rows = [r for r in rows if r.get("group") in keep]
+    if not rows:
+        sys.exit(f"no terms in {path}" + (f" for groups {groups}" if groups else ""))
+    return {"name": name or Path(path).stem, "terms": [r["term"] for r in rows], "mode": mode}
+
+
+def check_prompt_length(registry, model: str, cfg: dict) -> None:
+    """Whisper keeps only the last 223 prompt tokens, so a long term list would silently lose its first terms."""
+    from app.pipeline.faster_whisper_wrapper import PROMPT_MAX_TOKENS, _get_model
+    from app.pipeline.run_config import RunConfig
+    wrapper = registry.get(model)
+    rc = RunConfig.model_validate(cfg)
+    device, compute_type = wrapper.resolve_hardware(rc)
+    tok = _get_model(wrapper.model_size, device, compute_type).hf_tokenizer
+    n = len(tok.encode(" " + rc.decoding.vocabulary.text().strip(), add_special_tokens=False).ids)
+    log.info("vocabulary %r: %d terms, %d prompt tokens (limit %d)", rc.decoding.vocabulary.name,
+             len(rc.decoding.vocabulary.terms), n, PROMPT_MAX_TOKENS)
+    if n > PROMPT_MAX_TOKENS:
+        sys.exit(f"the term list is {n} tokens; Whisper keeps only the last {PROMPT_MAX_TOKENS}. "
+                 "Use fewer terms (--vocab-groups) or --vocab-mode hotwords.")
 
 
 def dataset_audio_ids(s, dataset: str, limit: int | None) -> list[str]:
@@ -147,6 +182,10 @@ def main() -> None:
     ap.add_argument("--beam-size", type=int)
     ap.add_argument("--temperature", type=float)
     ap.add_argument("--config", default="{}", help="any other run config, as JSON")
+    ap.add_argument("--vocab", help="term list CSV (e.g. vocab/terms.csv): sets decoding.vocabulary")
+    ap.add_argument("--vocab-mode", choices=["prompt", "hotwords"], default="prompt")
+    ap.add_argument("--vocab-groups", help="only terms of these groups, comma-separated (e.g. company)")
+    ap.add_argument("--vocab-name", help="label stored with the vocabulary (default: the file name)")
     ap.add_argument("--worker-concurrency", type=int, help="Celery workers that processed the runs (required)")
     ap.add_argument("--results-dir", help="default: results/CPU or results/GPU by device")
     ap.add_argument("--limit", type=int, help="only the first N files (smoke test)")
@@ -167,6 +206,9 @@ def main() -> None:
         sys.exit(f"invalid config: {e.errors}")
     opts = cfg.get("model_options", {})
     log.info("model=%s config_hash=%s options=%s decoding=%s", a.model, cfg_hash[:12], opts, cfg["decoding"])
+    vocab = cfg["decoding"].get("vocabulary")
+    if vocab and vocab["mode"] == "prompt" and not a.no_submit:
+        check_prompt_length(registry, a.model, cfg)
 
     if a.no_submit:
         run_ids = existing_runs(sf, a.dataset, a.model, cfg_hash, a.limit)
