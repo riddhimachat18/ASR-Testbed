@@ -1,0 +1,208 @@
+{
+  "model": "faster-whisper-base",
+  "dataset": "librispeech-test-clean",
+  "timestamp": "2026-11-30T00:11:23.260431+00:00",
+  "git_commit": "8df436a",
+  "config_hash": "064b48e965ff2b9ca26eee8595737e32130de2f139cac62fb2b51db028e4855f",
+  "config": {
+    "schema_version": 1,
+    "audio": {
+      "sample_rate": 16000
+    },
+    "chunking": {
+      "strategy": "vad",
+      "max_chunk_s": 30.0,
+      "overlap_s": 0.0,
+      "vad": {
+        "backend": "silero",
+        "threshold": 0.5,
+        "min_speech_ms": 250,
+        "min_silence_ms": 100,
+        "speech_pad_ms": 30
+      },
+      "pack_segments": true
+    },
+    "decoding": {
+      "beam_size": 5,
+      "temperature": 0.0,
+      "language": "en",
+      "task": "transcribe"
+    },
+    "model_options": {
+      "device": "cuda",
+      "compute_type": "float16",
+      "temperature_fallback": false,
+      "no_repeat_ngram_size": 3,
+      "repetition_penalty": 1.0
+    }
+  },
+  "device": "cuda",
+  "compute_type": "float16",
+  "worker_concurrency": 1,
+  "limit": null,
+  "runs_total": 2620,
+  "runs_done": 2620,
+  "runs_failed": 0,
+  "runs_unscored": 0,
+  "normalization": "whisper-en-v1",
+  "wer": {
+    "micro": 0.0533,
+    "per_file_mean": 0.0667,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.0,
+    "p75": 0.0909,
+    "p90": 0.1818,
+    "p95": 0.2727
+  },
+  "cer": {
+    "micro": 0.0212
+  },
+  "errors": {
+    "substitutions": 2041,
+    "deletions": 354,
+    "insertions": 433
+  },
+  "latency_s": {
+    "mean": 0.437,
+    "p50": 0.3127,
+    "p95": 1.1328
+  },
+  "rtf": {
+    "mean": 0.0717,
+    "p50": 0.0499,
+    "p95": 0.1738,
+    "note": "rtf < 1.0 means faster than real-time"
+  },
+  "stages_s": {
+    "prepare_s": {
+      "mean": 0.0141,
+      "p50": 0.0067,
+      "p95": 0.0575
+    },
+    "inference_s": {
+      "mean": 0.4087,
+      "p50": 0.293,
+      "p95": 1.084
+    },
+    "score_s": {
+      "mean": 0.0056,
+      "p50": 0.0051,
+      "p95": 0.0083
+    }
+  },
+  "inference_rtf": {
+    "mean": 0.066,
+    "p50": 0.0456,
+    "p95": 0.1613
+  },
+  "cache_hit_rate": {
+    "chunks": 1.0,
+    "resampled": 1.0
+  },
+  "runtime": {
+    "python": "3.11.9",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "machine": "LAPTOP-QINGKAH6",
+    "libs": {
+      "faster-whisper": "1.2.1",
+      "ctranslate2": "4.8.5",
+      "torch": "2.5.1+cu121",
+      "silero-vad": "6.2.3",
+      "jiwer": "4.0.0",
+      "numpy": "2.4.6"
+    },
+    "vad_device": "cpu",
+    "device": "cuda",
+    "compute_type": "float16",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU",
+    "model_size": "base"
+  },
+  "self_time_s": {
+    "runs": 2620,
+    "stages": {
+      "queue_wait": {
+        "mean": 473.9022,
+        "share": null
+      },
+      "model.decode": {
+        "mean": 0.3123,
+        "share": 0.7149
+      },
+      "model.encode": {
+        "mean": 0.0562,
+        "share": 0.1286
+      },
+      "model.features": {
+        "mean": 0.0288,
+        "share": 0.0659
+      },
+      "chunk": {
+        "mean": 0.0065,
+        "share": 0.0148
+      },
+      "score": {
+        "mean": 0.0056,
+        "share": 0.0127
+      },
+      "cache.chunks": {
+        "mean": 0.005,
+        "share": 0.0114
+      },
+      "db.load": {
+        "mean": 0.0049,
+        "share": 0.0112
+      },
+      "cache.resampled": {
+        "mean": 0.0044,
+        "share": 0.01
+      },
+      "chunk.slice": {
+        "mean": 0.0042,
+        "share": 0.0097
+      },
+      "run": {
+        "mean": 0.0037,
+        "share": 0.0084
+      },
+      "prepare": {
+        "mean": 0.0027,
+        "share": 0.0062
+      },
+      "storage.open": {
+        "mean": 0.002,
+        "share": 0.0046
+      },
+      "model.get": {
+        "mean": 0.0005,
+        "share": 0.0011
+      },
+      "transcribe": {
+        "mean": 0.0002,
+        "share": 0.0005
+      },
+      "chunk.pack": {
+        "mean": 0.0,
+        "share": 0.0001
+      }
+    }
+  },
+  "peak_rss_mb_max": null,
+  "loops": {
+    "runaway_files": 0,
+    "repeat_files": 0,
+    "longest_repeat_max": 3,
+    "fallback_files": 0,
+    "fallback_rate": 0.0,
+    "phrase_repeat_files": 2,
+    "repeated_phrase_max": 34,
+    "stock_phrase_files": 0
+  },
+  "throughput": {
+    "audio_hours": 5.403,
+    "wall_hours": 0.427,
+    "audio_hours_per_wall_hour": 12.66
+  },
+  "total_ref_words": 53027,
+  "total_word_errors": 2828
+}
