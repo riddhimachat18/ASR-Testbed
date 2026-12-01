@@ -14,10 +14,29 @@ from app.evaluation.service import leaderboard
 
 from .deps import get_db
 from .schemas import (LeaderboardRow, ReferenceBody, ReferenceResponse, ResultResponse,
-                      RunStatusResponse, SubmitResponse)
+                      RunStatusResponse, ScenarioRun, ScenarioSubmitResponse, SubmitResponse)
 
 router = APIRouter()
 log = logging.getLogger("api")
+
+
+def _submit_or_http(service: svc.AudioService, user: User, filename: str, stream, model_version: str,
+                    configs: list[dict], *, dataset_name: str | None = None,
+                    reference_text: str | None = None):
+    """Map service exceptions to HTTP once, so /audio and /scenarios/company share the same contract."""
+    try:
+        return service.submit_runs(user, filename, stream, model_version, configs,
+                                   dataset_name=dataset_name, reference_text=reference_text)
+    except svc.UnsupportedFormat as e:
+        raise HTTPException(415, str(e))
+    except svc.UploadTooLarge as e:
+        raise HTTPException(413, str(e))
+    except svc.InvalidAudio as e:
+        raise HTTPException(422, f"Could not decode audio: {e}")
+    except svc.UnknownModel as e:
+        raise HTTPException(422, f"Unknown model_version: {e}")
+    except svc.InvalidConfig as e:
+        raise HTTPException(422, e.errors)
 
 
 @router.get("/healthz")
@@ -42,24 +61,74 @@ def submit_audio(
             raise ValueError
     except ValueError:
         raise HTTPException(422, "config must be a JSON object")
-    try:
-        audio, run = service.submit_audio(user, file.filename or "", file.file, model_version, cfg,
-                                          dataset_name=dataset, reference_text=reference)
-    except svc.UnsupportedFormat as e:
-        raise HTTPException(415, str(e))
-    except svc.UploadTooLarge as e:
-        raise HTTPException(413, str(e))
-    except svc.InvalidAudio as e:
-        raise HTTPException(422, f"Could not decode audio: {e}")
-    except svc.UnknownModel as e:
-        raise HTTPException(422, f"Unknown model_version: {e}")
-    except svc.InvalidConfig as e:
-        raise HTTPException(422, e.errors)
+    audio, runs = _submit_or_http(service, user, file.filename or "", file.file, model_version, [cfg],
+                                  dataset_name=dataset, reference_text=reference)
+    run = runs[0]
     request.app.state.queue.enqueue(run.id)  # after commit so the worker can see the row
     log_event(log, "run.submitted", run_id=run.id, audio_id=audio.id, model_version=model_version,
               config_hash=run.config_hash, size_bytes=audio.size_bytes, duration_s=round(audio.duration, 2),
               dataset=dataset, user_id=user.id)
     return SubmitResponse(audio_id=audio.id, run_id=run.id, status=run.status.value)
+
+
+@router.post("/scenarios/company", status_code=202, response_model=ScenarioSubmitResponse)
+def submit_company_scenario(
+    request: Request,
+    file: UploadFile = File(...),
+    terms: str = Form(...),
+    mode: str = Form("prompt"),
+    model_version: str = Form("faster-whisper-tiny"),
+    language: str | None = Form("en"),
+    pack_segments: bool = Form(True),
+    dataset: str | None = Form("company-scenario"),
+    reference: str | None = Form(None),
+    name: str = Form("company-scenario"),
+    user: User = Depends(get_current_user),
+    service: svc.AudioService = Depends(get_service),
+):
+    """One upload, two runs that differ only by decoding.vocabulary.
+
+    The baseline is queued first, so a comparison never depends on a second upload and both runs share one Audio
+    row, checksum, reference and dataset. This is the same RunConfig path as /audio; there is no second inference
+    path and no schema migration.
+    """
+    try:
+        term_list = json.loads(terms)
+    except (json.JSONDecodeError, TypeError) as e:
+        raise HTTPException(422, f"terms must be a JSON array of strings: {e}")
+    if not isinstance(term_list, list) or not all(isinstance(t, str) for t in term_list):
+        raise HTTPException(422, "terms must be a JSON array of strings")
+
+    mode = (mode or "").strip() or "prompt"
+    language = (language or "").strip() or None
+    if language == "auto":
+        language = None
+    dataset = (dataset or "").strip() or None
+    name = (name or "").strip() or "company-scenario"
+    reference_text = reference if reference and reference.strip() else None
+
+    base = {"chunking": {"pack_segments": pack_segments}, "decoding": {"language": language}}
+    with_vocab = {
+        "chunking": {"pack_segments": pack_segments},
+        "decoding": {
+            "language": language,
+            "vocabulary": {"name": name, "terms": term_list, "mode": mode},
+        },
+    }
+    audio, runs = _submit_or_http(service, user, file.filename or "", file.file, model_version,
+                                  [base, with_vocab], dataset_name=dataset, reference_text=reference_text)
+    for run in runs:
+        request.app.state.queue.enqueue(run.id)  # after commit so the worker can see the rows
+    log_event(log, "scenario.submitted", audio_id=audio.id, run_ids=[r.id for r in runs],
+              config_hashes=[r.config_hash for r in runs], model_version=model_version, terms=len(term_list),
+              mode=mode, dataset=dataset, size_bytes=audio.size_bytes, duration_s=round(audio.duration, 2),
+              user_id=user.id)
+    labels = ["without_vocabulary", "with_vocabulary"]
+    return ScenarioSubmitResponse(
+        audio_id=audio.id,
+        runs=[ScenarioRun(label=label, run_id=run.id, status=run.status.value, config_hash=run.config_hash)
+              for label, run in zip(labels, runs, strict=True)],
+    )
 
 
 def _status_payload(run) -> RunStatusResponse:
