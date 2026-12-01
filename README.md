@@ -20,6 +20,11 @@ Testbed: Design Log").
 
 GPU machine: see [docs/GPU.md](docs/GPU.md) (`ASR_ENV_FILE=.env.gpu`, `DEVICE=cuda`, `COMPUTE_TYPE=float16`).
 
+On-device Android (no app; the phone runs whisper.cpp over adb): see [docs/ANDROID.md](docs/ANDROID.md). Android
+uses the shared method config and persists normal `TranscriptionRun` rows (one per file); its export is a projection
+of those rows. whisper.cpp vs the faster-whisper server is still a cross-runtime comparison, while Android vs a host
+whisper.cpp run with the same method hash is hardware-only.
+
 ## Settings that decide what a run means
 
 | Setting | Default | Effect |
@@ -96,6 +101,26 @@ Work that depends only on the audio is done before a run asks for it; the run th
   process starts, so no request pays the load. Works with prefork and with `--pool=solo`.
 - `measure_prepare` never touches your cache: derived files go to a temporary directory, so every file is a miss.
 
+## On-device Android (optional)
+
+The phone runs the model; this machine selects audio, converts and scores it, persists the run rows and writes
+the export. No API, Celery or CTranslate2 path is involved.
+
+    export ANDROID_HOME=$HOME/Library/Android/sdk      # macOS; Linux: $HOME/Android/Sdk
+    export PATH="$ANDROID_HOME/platform-tools:$PATH"
+    scripts/build_android_whisper.sh
+    python -m scripts.whisper_cpp_bench --target android --dataset librispeech-test-clean --limit 20
+
+Runs persist by default when `--dataset` is used: one `TranscriptionRun` per file, with execution identity in
+`profile.execution`. The export is the normal `results/exports/*.jsonl.gz` format, a projection of the same rows;
+it stores the shared method `config` and `config_hash`, plus `execution` metadata (target, machine, threads, mode,
+binary/device). `--no-persist` keeps an export-only run. `compare_runs.py` labels same-hash pairs as "same method,
+different execution" and compares warm-batch RTF from metadata; cross-runtime pairs are not treated as hardware
+comparisons. For a laptop control, use the same runner with `--target host`. Target, threads, adb, staging dir and
+the whisper.cpp binary/model are machine defaults in `.env` (`EXECUTION_*`, `ANDROID_*`, `WHISPER_CPP_*`), like
+`DEVICE`; flags override them.
+Setup, the NDK/model downloads, metrics and caveats are in [docs/ANDROID.md](docs/ANDROID.md).
+
 ## Quick API check
 
     curl -H "X-API-Key: $KEY" -F file=@sample.wav -F model_version=faster-whisper-tiny localhost:8000/audio
@@ -120,9 +145,11 @@ Work that depends only on the audio is done before a run asks for it; the run th
     app/pipeline      ModelWrapper interface, stub and faster-whisper models, registry, Silero VAD,
                       derived cache, worker (with per-run profile), queues
     app/evaluation    WER/CER with versioned normalization (whisper_norm/ is vendored), leaderboard, summaries
-    scripts           import, baseline, report, evaluate, export, compare, extract_features, rotate_keys, recovery
+    scripts           import, baseline, report, evaluate, export, import_export, compare, whisper_cpp_bench,
+                      rotate_keys, recovery
     app/dashboard     dashboard page (static/index.html, ECharts vendored) and its read-only JSON API
     app/observability logging, /metrics, per-run tracing (tracing.py)
+    docs              GPU setup and the on-device Android protocol
     migrations        Alembic (0001 to 0006)
     results           measured baselines, exports, comparisons (see results/README.md)
 

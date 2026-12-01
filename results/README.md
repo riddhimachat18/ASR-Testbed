@@ -4,7 +4,7 @@
 results/
 ├── CPU/       baselines and load tests from the MacBook (CPU)
 ├── GPU/       baselines and load tests from the RTX 3050 laptop
-├── exports/   per-file exports (scripts/export_runs.py): how results move between the two databases
+├── exports/   per-file exports (scripts/export_runs.py): portable projections of transcription_runs rows
 └── comparisons/  compare_runs.py --markdown output
 ```
 
@@ -54,6 +54,19 @@ its fallback schedule (0.0 to 1.0) ran. New runs decode exactly as configured an
 
 No expected ranges are listed here on purpose: earlier guesses (e.g. 0.1 to 0.3x RTF for tiny on CPU) were wrong.
 Only measured numbers belong in this folder.
+
+## Mobile exports
+
+`results/exports/android-*` are written by `scripts/whisper_cpp_bench.py --target android`. They use whisper.cpp with a ggml model on
+a physical phone, not faster-whisper/CTranslate2 on a server. The same run set also persists as normal
+`transcription_runs` rows (one per file), with warm-batch stats in `profile.batch`; the export is a projection of
+those rows. The method is the shared `config` and `config_hash`; device, threads, mode and binary are `execution`
+metadata, and the execution key keeps the phone and laptop apart. A host whisper.cpp run with the same hash
+(`scripts/whisper_cpp_bench.py --target host`) is a hardware-only comparison; `compare_runs.py` labels it "same method, different
+execution" and can compare warm-batch pipeline/RTF. A faster-whisper server export is a cross-runtime comparison:
+compare WER when references and normalization match, but do not call it a controlled runtime or hardware
+comparison. Do not fold mobile rows into a server baseline, and do not call a mobile result a CTranslate2 result.
+The protocol is in [docs/ANDROID.md](../docs/ANDROID.md).
 
 ## Load tests
 

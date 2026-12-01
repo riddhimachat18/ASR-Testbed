@@ -674,11 +674,14 @@ The Company scenario tab is the deliberate exception to the read-only rule: it p
 
 ### `scripts/export_runs.py` — Portable Exports
 
-Writes two files per config hash to `results/exports/`:
+Writes two files per execution to `results/exports/`:
 - `<machine>_<model>_<hash8>_<norm>.jsonl.gz`: one JSON line per utterance with `utt_id`, transcript, WER, latency, profile.
-- `<machine>_<model>_<hash8>_<norm>.meta.json`: summary stats, config, git commit, worker concurrency.
+- `<machine>_<model>_<hash8>_<norm>.meta.json`: summary stats, config, execution identity, git commit, worker concurrency.
 
-These are committed to git (~1–2 MB each). The `utt_id` (LibriSpeech utterance ID) is the join key between CPU and GPU exports.
+A method hash can cover several executions (for example a phone and a laptop running the same whisper.cpp method).
+They are separate run sets: `--execution-key` is required when more than one exists, and the export never mixes them.
+These files are committed to git (~1–2 MB each). The `utt_id` (LibriSpeech utterance ID) is the join key between
+CPU and GPU exports.
 
 ---
 
@@ -781,6 +784,79 @@ VISIBILITY_TIMEOUT_S=3600
 | `BlobNotFoundError` on first run | Audio blobs present on disk but `external_id` column was NULL | Ran `import_librispeech.py --source ...` to backfill 2620 IDs |
 | `cublas64_12.dll not found` in `replay_cache` | CuBLAS DLL is in torch's `lib/` folder, not on the system PATH | Add `torch/lib` to `PATH` before running any in-process CUDA command |
 | `--no-submit` TypeError in `run_baseline.py` | `existing_runs()` signature missing the `cfg` parameter (older version) | Fixed in later commit; reverted our local edit per instruction |
+
+---
+
+## Part 8.5 — On-device Android execution target (shared method, separate device)
+
+Android is an execution target, not a second inference pipeline. The phone does not run the Python service; the
+existing server remains the system of record for datasets, references, scoring and comparisons. The Android,
+host-whisper.cpp and server paths share the same method identity:
+
+- `RunConfig` describes the method: model artifact hash, `audio.preprocessing`, chunking/VAD and decoding.
+- `execution_key` describes where/how it ran: target, machine, mode, threads, binary build and device/accelerator.
+  It is stable and recorded in `execution` and `profile.runtime`; it never enters the method hash.
+- Run identity is method + execution: the same method on a phone and a laptop is two run sets. The leaderboard,
+  dashboard, exports and run reuse all keep them apart.
+- Android, host whisper.cpp and the server share one persistence path: one `TranscriptionRun` per file. The export
+  is a portable projection of those rows, not a second store.
+
+The Android loop (`scripts/whisper_cpp_bench.py --target android`):
+
+1. Select audio and references from the testbed DB (or one local file).
+2. Push a pinned official `whisper.cpp` CLI and a ggml model to `/data/local/tmp/asr-bench/` with adb.
+3. Run one `whisper-cli` process over the whole batch; the model loads once. The phone decodes/resamples each
+   original and optionally runs whisper.cpp VAD.
+4. Pull the JSON transcripts and aggregate timings; score with the normal `whisper-en-v1` path.
+5. Persist one `TranscriptionRun` per file through the shared sink, with warm-batch stats in `profile.batch` and
+   execution identity in `profile.execution`.
+6. Write the portable export, which is a projection of the same rows.
+
+`scripts/whisper_cpp_bench.py --target host` is the same execution contract on a laptop/server. It exists for
+controls: same model, audio path and decoding; different machine and binary.
+
+Where the runner executes is a machine setting in `.env`, like `DEVICE`, but a different axis: `DEVICE` picks the
+server worker's accelerator and enters the method hash, while these describe an execution only. They carry neutral
+names — `EXECUTION_TARGET`, `ANDROID_ADB`, `ANDROID_HOME`, `ANDROID_REMOTE_ROOT`, `EXECUTION_THREADS` — except the
+whisper.cpp artifact and build pins, which are named after the runtime while it is the only on-device runtime:
+`WHISPER_CPP_ANDROID_BINARY`, `WHISPER_CPP_HOST_BINARY`, `WHISPER_CPP_MODEL`, `WHISPER_CPP_VERSION`. Flags override
+them. They are execution metadata, so changing one never changes a method hash. The runner, the adb lookup and the
+NDK build script work on both macOS and Linux: the SDK/NDK are found at Android Studio's default location per
+platform when unset.
+
+Why this shape, rather than an Android app or Termux:
+
+- **No app / no Java / no Gradle.** The official CLI is the smallest executable that actually runs the model. The
+  NDK build is one script (`scripts/build_android_whisper.sh`); the binary is static and pushed over adb.
+- **Termux is still an app**, and it would make the result "Termux on Android", not a supported mobile deployment.
+  It also adds a package/environment layer that is hard to reproduce.
+- **A custom APK** would be needed for a polished app or persistent model, but it is more engineering than the first
+  question requires. A persistent harness or `whisper-server` is the next step for steady-state latency.
+
+Boundaries that must stay visible in every result:
+
+| Boundary | Consequence |
+|---|---|
+| whisper.cpp + ggml vs faster-whisper/CTranslate2 | Cross-runtime accuracy comparison, not the same runtime |
+| Host whisper.cpp vs Android whisper.cpp, same method hash | Hardware-only comparison; WER should be close, speed is the question |
+| Warm batch, not per-file | Per-file `latency_s` is null; `batch_metrics` holds load, pipeline and RTF |
+| `audio.preprocessing` | Device-native and host-resampled audio are different methods and different hashes |
+| Threads, mode, binary, device | Execution metadata; recorded but not part of the method hash |
+| `peak_rss_mb` is process `VmHWM` | Not PSS, total device RAM or battery use |
+
+The 200-file Android run (`SM-M346B`, 4 threads, tiny f16) has method hash `a91bc1c7…`. A host x86 control on the
+same 200 utterances and same method hash produced 198/200 identical transcripts; the two differences were one
+word error each. WER was 6.84% on the phone and 6.80% on the laptop, and warm-batch RTF was 0.502 vs 0.095 (about 5.3x).
+The same-method comparison is in `results/comparisons/tiny_android_sm-m346b_vs_laptop_x86_random200.md`.
+
+Android and host runs are normal `TranscriptionRun` rows: there is no mobile schema, no Android ingestion path and
+no change to the server inference path. `scripts/whisper_cpp_bench.py` persists through
+`app.pipeline.result_store.persist_results`, the same function the database export uses. `--no-persist` keeps an
+export-only run, and `scripts/import_export.py` backfills a historical export through the same function (no phone
+rerun). The dashboard and leaderboard group by method hash + execution key, so a phone and a laptop are never
+pooled.
+
+See `docs/ANDROID.md` for setup and commands.
 
 ---
 
