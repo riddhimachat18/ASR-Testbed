@@ -6,8 +6,9 @@ Sources
           per-run timings (and, for runs traced since Part I, the per-stage breakdown) but no individual events.
           Audio features are looked up by utterance ID in this database, so GPU runs get them too.
 
-Groups are sets of comparable runs: one model + config hash + normalization (+ machine for exports). An export
-of runs that are also in this database is marked `duplicate` and hidden by default.
+Groups are sets of comparable runs: one model + config hash + execution + normalization. Execution identity is
+what keeps the same method on a phone and on a laptop in separate groups. An export of runs that are also in
+this database is marked `duplicate` and hidden by default.
 
 Everything here is read-only and returns JSON-ready dicts; app/dashboard/routes.py only wires HTTP.
 """
@@ -27,6 +28,8 @@ from sqlalchemy import func, select
 from app.db.models import (Audio, AudioFeatures, Dataset, ReferenceTranscript, RunStatus, StageEvent,
                            TranscriptionRun as Run)
 from app.observability.tracing import self_times, stage_category
+from app.pipeline.execution import (execution_from_meta, execution_key_from_profile, execution_summary,
+                                    execution_summary_from_profile)
 from app.pipeline.faster_whisper_wrapper import longest_repeated_phrase, stock_phrases
 
 FEATURE_COLS = ("duration_s", "rms_dbfs", "peak_dbfs", "clip_ratio", "speech_ratio", "n_speech_segments", "snr_db",
@@ -59,14 +62,15 @@ def _r(x, n=4):
 
 
 # ── per-run rows ──────────────────────────────────────────────────────────────
-def _device_of(profile: dict | None, config: dict | None, machine: str | None = None) -> tuple[str, str]:
-    rt = (profile or {}).get("runtime") or {}
+def _device_and_compute(profile: dict | None, config: dict | None, execution: dict | None = None) -> tuple[str, str]:
+    """Display device/precision from recorded execution, never inferred from a machine label."""
+    summary = execution_summary(execution) if execution else execution_summary_from_profile(profile)
     opts = (config or {}).get("model_options") or {}
-    device = rt.get("device") or opts.get("device")
-    compute = rt.get("compute_type") or opts.get("compute_type")
-    if device is None and machine:
-        device = "cpu" if "cpu" in machine.lower() else "cuda"
-    return device or "cpu", compute or ("int8" if (device or "cpu") == "cpu" else "?")
+    device = summary.get("device") or opts.get("device") or "cpu"
+    compute = summary.get("compute_type") or opts.get("compute_type")
+    if compute:
+        return device, compute
+    return device, "ggml" if summary.get("target") in ("android", "host") else ("int8" if device == "cpu" else "?")
 
 
 def _row_from_profile(row: dict, profile: dict | None) -> None:
@@ -169,19 +173,32 @@ class DashboardData:
 
     # db --------------------------------------------------------------------
     def _db_groups(self) -> list[dict]:
-        """One aggregate per (model, config hash, normalization, dataset). JSON fields are extracted in SQL, so a
-        scan of tens of thousands of runs stays cheap: the dashboard must not slow down the worker it measures
-        when both run on one laptop."""
+        """One aggregate per (model, config hash, execution, normalization, dataset). JSON fields are extracted
+        in SQL, so a scan of tens of thousands of runs stays cheap: the dashboard must not slow down the worker
+        it measures when both run on one laptop."""
         with self._lock:
             if self._db_cache and time.monotonic() - self._db_cache[0] < self.ttl:
                 return self._db_cache[1]
         m, cfg, prof = Run.metrics, Run.config, Run.profile
+        exec_key = func.coalesce(prof[("execution", "key")].as_string(),
+                                 prof[("runtime", "execution_key")].as_string())
+        exec_target = func.coalesce(prof[("execution", "target")].as_string(),
+                                    prof[("runtime", "target")].as_string())
+        exec_machine = func.coalesce(prof[("execution", "machine")].as_string(),
+                                     prof[("runtime", "machine")].as_string())
+        exec_device = func.coalesce(prof[("execution", "device", "model")].as_string(),
+                                    prof[("execution", "device", "abi")].as_string(),
+                                    prof[("runtime", "device")].as_string(),
+                                    cfg[("model_options", "device")].as_string())
+        exec_compute = func.coalesce(prof[("execution", "compute_type")].as_string(),
+                                     cfg[("model_options", "compute_type")].as_string())
+        exec_runtime = prof[("runtime",)].as_json()
         q = (select(Run.model_version, Run.config_hash, Run.status, Run.latency, Audio.duration, Dataset.name,
                     Run.created_at, m["normalization"].as_string(), m["ref_words"].as_integer(),
                     m["word_substitutions"].as_integer(), m["word_deletions"].as_integer(),
                     m["word_insertions"].as_integer(), prof[("timings", "inference_s")].as_float(),
-                    cfg[("model_options", "device")].as_string(), cfg[("model_options", "compute_type")].as_string(),
-                    prof[("runtime", "machine")].as_string(), cfg[("decoding", "language")].as_string())
+                    exec_key, exec_target, exec_machine, exec_device, exec_compute, exec_runtime,
+                    cfg[("decoding", "language")].as_string())
              .join(Audio, Audio.id == Run.audio_id).outerjoin(Dataset, Dataset.id == Audio.dataset_id))
         agg: dict[tuple, dict] = {}
         with self.sf() as s:
@@ -189,18 +206,22 @@ class DashboardData:
                 select(Run.model_version, Run.config_hash).join(StageEvent, StageEvent.run_id == Run.id)
                 .where(StageEvent.stage == "run").distinct()).all())
             for (model, h, status, latency, dur, dataset, created, norm, ref_words, subs, dels, ins, inf,
-                 device, compute, machine, language) in s.execute(q):
-                key = (model, h, norm, dataset)
-                g = agg.get(key)
+                 key, target, machine, device, compute, runtime_profile, language) in s.execute(q):
+                # Rows written before the key existed can still be identified from their runtime.
+                key = key or execution_key_from_profile({"runtime": runtime_profile})
+                group_key = (model, h, norm, dataset, key)
+                g = agg.get(group_key)
                 if g is None:
                     device = device or "cpu"
-                    g = agg[key] = {"src": "db", "model": model, "config_hash": h, "normalization": norm,
-                                    "dataset": dataset, "device": device,
-                                    "compute_type": compute or ("int8" if device == "cpu" else "?"),
-                                    "machine": machine, "language": language,
-                                    "n": 0, "done": 0, "failed": 0, "queued": 0, "processing": 0,
-                                    "errors": 0, "ref_words": 0, "latencies": [], "audio_s": 0.0,
-                                    "infer_s": 0.0, "last": None, "traced": (model, h) in traced_groups}
+                    g = agg[group_key] = {"src": "db", "model": model, "config_hash": h,
+                                          "execution_key": key, "target": target, "normalization": norm,
+                                          "dataset": dataset, "device": device,
+                                          "compute_type": compute or ("ggml" if target in ("android", "host")
+                                                                       else "int8" if device == "cpu" else "?"),
+                                          "machine": machine, "language": language,
+                                          "n": 0, "done": 0, "failed": 0, "queued": 0, "processing": 0,
+                                          "errors": 0, "ref_words": 0, "latencies": [], "audio_s": 0.0,
+                                          "infer_s": 0.0, "last": None, "traced": (model, h) in traced_groups}
                 g["n"] += 1
                 g[status.value] += 1
                 created = _utc(created)
@@ -216,8 +237,9 @@ class DashboardData:
                         g["infer_s"] += inf
                         g["audio_s"] += dur
             s.rollback()
-        groups = [self._finish_group(g, f"db|{g['model']}|{g['config_hash']}|{g['normalization']}|{g['dataset']}")
-                  for g in agg.values()]
+        groups = [self._finish_group(
+            g, f"db|{g['model']}|{g['config_hash']}|{g['normalization']}|{g['dataset']}|{g['execution_key'] or ''}")
+            for g in agg.values()]
         with self._lock:
             self._db_cache = (time.monotonic(), groups)
         return groups
@@ -229,7 +251,7 @@ class DashboardData:
         errors, ref_words = g.pop("errors"), g.pop("ref_words")
         last = g.pop("last", None)
         h = g.get("config_hash") or "legacy"
-        machine = g.get("machine_label") or ("this machine" if g["src"] == "db" else g.get("machine"))
+        machine = g.get("machine_label") or g.get("machine") or ("this machine" if g["src"] == "db" else "unknown")
         g.update(key=key, wer=_r(errors / ref_words) if ref_words else None, ref_words=ref_words,
                  latency_p50=_r(percentile(lat, 0.5)), latency_p95=_r(percentile(lat, 0.95)),
                  latency_mean=_r(sum(lat) / len(lat)) if lat else None,
@@ -255,7 +277,7 @@ class DashboardData:
     def _export_groups(self, db_groups: list[dict]) -> list[dict]:
         if not self.exports_dir or not Path(self.exports_dir).is_dir():
             return []
-        in_db = {(g["config_hash"], g["normalization"]) for g in db_groups}
+        in_db = {(g["config_hash"], g["normalization"], g.get("execution_key")) for g in db_groups}
         out = []
         for path in sorted(Path(self.exports_dir).glob("*.jsonl.gz")):
             try:
@@ -263,11 +285,16 @@ class DashboardData:
             except Exception:  # noqa: BLE001  a broken file must not break the dashboard
                 continue
             first_profile = next((r.get("profile") for r in rows if r.get("profile")), None)
-            device, compute = _device_of(first_profile, meta.get("config"), meta.get("machine"))
+            execution = execution_from_meta(meta, rows)
+            execution_summary_value = execution_summary(execution) if execution else {}
+            execution_key = meta.get("execution_key") or execution_summary_value.get("key")
+            device, compute = _device_and_compute(first_profile, meta.get("config"), execution)
             g = {"src": "export", "file": path.name, "model": meta.get("model"),
                  "config_hash": meta.get("config_hash"), "normalization": meta.get("normalization"),
+                 "execution_key": execution_key, "target": execution_summary_value.get("target"),
                  "dataset": meta.get("dataset"), "device": device, "compute_type": compute,
-                 "machine": meta.get("machine"), "n": len(rows), "queued": 0, "processing": 0,
+                 "machine": meta.get("machine") or execution_summary_value.get("machine"),
+                 "n": len(rows), "queued": 0, "processing": 0,
                  "done": sum(r.get("status") == "done" for r in rows),
                  "failed": sum(r.get("status") == "failed" for r in rows),
                  "errors": sum((r.get("word_substitutions") or 0) + (r.get("word_deletions") or 0)
@@ -277,7 +304,7 @@ class DashboardData:
                  "audio_s": sum(r.get("duration_s") or 0 for r in rows if (r.get("profile") or {}).get("timings")),
                  "infer_s": sum(((r.get("profile") or {}).get("timings") or {}).get("inference_s") or 0 for r in rows),
                  "traced": any((r.get("profile") or {}).get("stages") for r in rows),
-                 "duplicate": (meta.get("config_hash"), meta.get("normalization")) in in_db,
+                 "duplicate": (meta.get("config_hash"), meta.get("normalization"), execution_key) in in_db,
                  "worker_concurrency": meta.get("worker_concurrency"),
                  "decoding": (meta.get("config") or {}).get("decoding"),
                  "model_options": (meta.get("config") or {}).get("model_options"),
@@ -289,20 +316,21 @@ class DashboardData:
         db = self._db_groups()
         return sorted(db + self._export_groups(db),
                       key=lambda g: (g["src"] != "db", not g.get("traced"), g["model"] or "", g["device"],
-                                     g["config_hash"] or "", g.get("dataset") or ""))
+                                     g["config_hash"] or "", g.get("execution_key") or "", g.get("dataset") or ""))
 
     # rows ------------------------------------------------------------------
     def rows(self, group_key: str) -> list[dict]:
         src, rest = group_key.split("|", 1)
         if src == "db":
-            model, h, norm, dataset = rest.split("|")
+            model, h, norm, dataset, exec_key = rest.split("|")
             return self._db_rows(model, None if h == "None" else h, None if norm == "None" else norm,
-                                 None if dataset == "None" else dataset, group_key)
+                                 None if dataset == "None" else dataset,
+                                 None if exec_key in ("", "None") else exec_key, group_key)
         if src == "export":
             return self._export_rows(rest, group_key)
         raise KeyError(group_key)
 
-    def _db_rows(self, model, h, norm, dataset, group_key) -> list[dict]:
+    def _db_rows(self, model, h, norm, dataset, execution_key, group_key) -> list[dict]:
         q = (select(Run.id, Run.status, Run.wer, Run.metrics, Run.latency, Run.profile, Run.config, Run.started_at,
                     Audio.id, Audio.external_id, Audio.duration, Run.transcript)
              .join(Audio, Audio.id == Run.audio_id).outerjoin(Dataset, Dataset.id == Audio.dataset_id)
@@ -312,7 +340,8 @@ class DashboardData:
         out = []
         with self.sf() as s:
             feats = _features_by(s, "audio_id")
-            items = [r for r in s.execute(q) if ((r[3] or {}).get("normalization") == norm)]
+            items = [r for r in s.execute(q) if ((r[3] or {}).get("normalization") == norm
+                                                and execution_key_from_profile(r[5]) == execution_key)]
             ids = [r[0] for r in items]
             events: dict[str, list[dict]] = defaultdict(list)
             for i in range(0, len(ids), 900):
@@ -394,16 +423,27 @@ class DashboardData:
                                   for k, v in share.items()), key=lambda d: -d["total_s"])}
 
     def _call_stats(self, group_key: str) -> dict:
-        _, model, h, norm, dataset = group_key.split("|")
-        q = (select(StageEvent.stage, StageEvent.duration_ms, StageEvent.parent_seq, StageEvent.run_id,
-                    StageEvent.seq, StageEvent.attempt)
-             .join(Run, Run.id == StageEvent.run_id).join(Audio, Audio.id == Run.audio_id)
+        parts = group_key.split("|")
+        if len(parts) != 6:
+            return {}
+        _, model, h, norm, dataset, exec_key = parts
+        exec_key = None if exec_key in ("", "None") else exec_key
+        q = (select(Run.id, Run.metrics, Run.profile)
+             .join(Audio, Audio.id == Run.audio_id)
              .outerjoin(Dataset, Dataset.id == Audio.dataset_id).where(Run.model_version == model)
              .where(Run.config_hash.is_(None) if h == "None" else Run.config_hash == h)
              .where(Dataset.name.is_(None) if dataset == "None" else Dataset.name == dataset))
         durs: dict[str, list[float]] = defaultdict(list)
         with self.sf() as s:
-            rows = list(s.execute(q))
+            ids = [rid for rid, metrics, profile in s.execute(q)
+                   if (metrics or {}).get("normalization") == norm
+                   and execution_key_from_profile(profile) == exec_key]
+            rows = []
+            for i in range(0, len(ids), 900):
+                rows += list(s.execute(
+                    select(StageEvent.stage, StageEvent.duration_ms, StageEvent.parent_seq, StageEvent.run_id,
+                           StageEvent.seq, StageEvent.attempt)
+                    .where(StageEvent.run_id.in_(ids[i:i + 900]))))
             s.rollback()
         parent_stage = {(r[3], r[5], r[4]): r[0] for r in rows}
         for stage, d, parent_seq, run_id, seq, attempt in rows:

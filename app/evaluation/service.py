@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Audio, Dataset, ReferenceTranscript, RunStatus, TranscriptionRun
 from app.evaluation.metrics import DEFAULT_NORMALIZATION, compute_metrics
+from app.pipeline.execution import execution_key_from_profile
 
 
 def score_text(s: Session, audio_id: str, transcript: str,
@@ -43,15 +44,16 @@ def evaluate_audio_runs(s: Session, audio_id: str, normalization: str = DEFAULT_
 
 
 def leaderboard(s: Session, user_id: str, dataset_name: str) -> list[dict] | None:
-    """One row per (model_version, config_hash, normalization), micro-averaged over every scored run in the
-    dataset. None if no such dataset. Normalization is part of the key: WERs under different normalizations
-    are not comparable, so they are never added together."""
+    """One row per (model_version, config_hash, execution, normalization), micro-averaged over every scored run
+    in the dataset. None if no such dataset. Normalization is part of the key: WERs under different
+    normalizations are not comparable. So is execution: the same method on a phone and a laptop is two run
+    sets, not one."""
     ds = s.scalar(select(Dataset).where(Dataset.user_id == user_id, Dataset.name == dataset_name))
     if ds is None:
         return None
     rows = s.execute(
         select(TranscriptionRun.model_version, TranscriptionRun.config_hash, TranscriptionRun.config,
-               TranscriptionRun.audio_id, TranscriptionRun.metrics)
+               TranscriptionRun.audio_id, TranscriptionRun.metrics, TranscriptionRun.profile)
         .join(Audio, Audio.id == TranscriptionRun.audio_id)
         .where(Audio.dataset_id == ds.id, TranscriptionRun.status == RunStatus.done,
                TranscriptionRun.wer.is_not(None))
@@ -59,8 +61,9 @@ def leaderboard(s: Session, user_id: str, dataset_name: str) -> list[dict] | Non
     agg = defaultdict(lambda: defaultdict(int))
     audios = defaultdict(set)
     configs = {}
-    for model, cfg_hash, cfg, audio_id, m in rows:
-        key = (model, cfg_hash, m.get("normalization"))  # different settings or normalization = different row
+    for model, cfg_hash, cfg, audio_id, m, profile in rows:
+        # Different settings, execution or normalization = different row.
+        key = (model, cfg_hash, execution_key_from_profile(profile), m.get("normalization"))
         configs.setdefault(key, cfg)
         a = agg[key]
         a["runs"] += 1
@@ -70,10 +73,11 @@ def leaderboard(s: Session, user_id: str, dataset_name: str) -> list[dict] | Non
         audios[key].add(audio_id)
     out = []
     for key, a in agg.items():
-        model, cfg_hash, normalization = key
+        model, cfg_hash, execution_key_value, normalization = key
         word_err = a["word_substitutions"] + a["word_deletions"] + a["word_insertions"]
         char_err = a["char_substitutions"] + a["char_deletions"] + a["char_insertions"]
-        out.append({"model_version": model, "config_hash": cfg_hash, "normalization": normalization,
+        out.append({"model_version": model, "config_hash": cfg_hash,
+                    "execution_key": execution_key_value, "normalization": normalization,
                     "config": configs[key],
                     "runs": a["runs"], "audio_files": len(audios[key]),
                     "ref_words": a["ref_words"], "wer": word_err / a["ref_words"],

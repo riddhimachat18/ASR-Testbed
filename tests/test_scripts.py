@@ -15,6 +15,9 @@ from app.db.repositories import RunRepo, UserRepo, hash_api_key
 from app.db.session import make_engine, make_session_factory
 from app.evaluation.metrics import compute_metrics
 from app.evaluation.summary import MixedNormalization, summarize
+from app.pipeline.execution import attach_execution_key, execution_key_from_profile
+from app.pipeline.export import write_export
+from app.pipeline.result_store import persist_export
 from app.storage.local import LocalDiskStorage
 from scripts import compare_runs, export_runs, import_librispeech, rotate_keys, run_baseline
 
@@ -197,6 +200,76 @@ def _seed_runs(sf_, hyps: dict[str, str], cfg_hash="h" * 64):
         return ds.id
 
 
+def _backfill_export(tmp_path, name, execution, hash_="c" * 64):
+    rows = [{"utt_id": utt, "status": "done", "transcript": "hello", "reference": "hello",
+             "wer": 0.0, "cer": 0.0, "normalization": "whisper-en-v1", "ref_words": 1,
+             "word_substitutions": 0, "word_deletions": 0, "word_insertions": 0,
+             "ref_chars": 5, "char_substitutions": 0, "char_deletions": 0, "char_insertions": 0,
+             "latency_s": 0.5, "duration_s": 1.0, "audio_checksum": "x",
+             "started_at": "2026-12-01T00:00:00+00:00", "config_hash": hash_,
+             "profile": {"timings": {"inference_s": 0.4}}}
+            for utt in ("u1", "u2")]
+    meta = {"format": 1, "model_version": "whisper-cpp-tiny", "model": "whisper-cpp-tiny",
+            "dataset": "librispeech-test-clean", "config_hash": hash_,
+            "config": {"model_options": {"model_sha256": "a" * 64}}, "normalization": "whisper-en-v1",
+            "execution": execution, "execution_key": execution["key"],
+            "batch_metrics": {"mode": "warm-batch", "files": 2, "warm_pipeline_s": 1.2,
+                              "audio_duration_s": 2.0, "warm_pipeline_rtf": 0.6}}
+    path = tmp_path / f"{name}.jsonl.gz"
+    write_export(rows, meta, path, force=True)
+    return path, execution
+
+
+def test_backfill_persists_runs_and_does_not_pool_phone_and_laptop(sf_, tmp_path):
+    _seed_runs(sf_, {"u1": ("hello", "hello"), "u2": ("hello", "hello")})
+    phone = attach_execution_key({"target": "android", "machine": "android-sm-m346b", "mode": "warm-batch",
+                                  "threads": 4, "binary": {"sha256": "b" * 64},
+                                  "device": {"model": "SM-M346B", "abi": "arm64-v8a"}})
+    laptop = attach_execution_key({"target": "host", "machine": "laptop-x86", "mode": "warm-batch",
+                                   "threads": 4, "binary": {"sha256": "b" * 64},
+                                   "device": {"abi": "x86_64"}})
+
+    path, _ = _backfill_export(tmp_path, "phone", phone)
+    counts = persist_export(sf_, path)
+    assert counts == {"inserted": 2, "updated": 0, "skipped": 0, "missing_audio": 0, "failed": 0}
+    assert persist_export(sf_, path)["skipped"] == 2  # idempotent
+
+    other, _ = _backfill_export(tmp_path, "laptop", laptop)
+    assert persist_export(sf_, other)["inserted"] == 2  # same method, different execution
+
+    with sf_() as s:
+        runs = list(s.scalars(select(TranscriptionRun).where(TranscriptionRun.model_version == "whisper-cpp-tiny")))
+        assert len(runs) == 4
+        assert {execution_key_from_profile(r.profile) for r in runs} == {phone["key"], laptop["key"]}
+        assert all(r.profile["batch"]["warm_pipeline_rtf"] == 0.6 for r in runs)
+
+
+def test_submit_runs_reuses_only_the_same_execution(sf_, monkeypatch):
+    _seed_runs(sf_, {"u1": ("hello", "hello"), "u2": ("hello", "hello")})
+    this_machine = attach_execution_key({"target": "server", "mode": "per-file", "machine": "machine-a",
+                                         "device": "cpu", "compute_type": "int8", "vad_device": "cpu"})
+    other_machine = attach_execution_key({**this_machine, "machine": "machine-b"})
+    assert this_machine["key"] != other_machine["key"]
+    with sf_() as s:
+        runs = list(s.scalars(select(TranscriptionRun).join(Audio, Audio.id == TranscriptionRun.audio_id)
+                              .order_by(Audio.external_id)))
+        before = [r.id for r in runs]
+        for run, execution in zip(runs, (this_machine, other_machine)):
+            run.profile = {"timings": {}, "execution": execution,
+                           "runtime": {"execution_key": execution["key"]}}
+        s.commit()
+
+    import app.celery_app as celery_app
+    monkeypatch.setattr(celery_app.process_run, "delay", lambda rid: None)
+    returned = run_baseline.submit_runs(sf_, "librispeech-test-clean", "faster-whisper-tiny",
+                                        {"model_options": {"device": "cpu"}}, "h" * 64, None,
+                                        this_machine["key"])
+    assert before[0] in returned and before[1] not in returned  # same execution reused, other one did not
+    assert len(returned) == 2
+    with sf_() as s:
+        assert len(list(s.scalars(select(TranscriptionRun)))) == 3  # one run was created
+
+
 def test_export_writes_one_line_per_file_keyed_by_utterance(sf_, tmp_path):
     ds_id = _seed_runs(sf_, {"u1": ("the cat sat", "the cat sat"), "u2": ("ten dogs", "10 dog")})
     with sf_() as s:
@@ -243,6 +316,42 @@ def test_a_real_difference_is_detected(tmp_path):
     assert res["diff"] == pytest.approx(150 / 6000) and res["ci95"][0] > 0 and res["p"] < 0.01
     assert res["speed"]["b"]["rtf_mean"] == pytest.approx(0.125)
     assert "B is worse" in compare_runs.render(res)
+
+
+def _meta_path(path):
+    return path.with_name(path.name.replace(".jsonl.gz", ".meta.json"))
+
+
+def _set_meta(path, **values):
+    meta = json.loads(_meta_path(path).read_text())
+    meta.update(values)
+    _meta_path(path).write_text(json.dumps(meta))
+
+
+def test_same_method_warm_batch_compares_hardware_and_reports_batch_speed(tmp_path):
+    rows = [_erow(f"u{i}", 20, i % 3) for i in range(20)]
+    a = _export(tmp_path / "a.jsonl.gz", "android", rows)
+    b = _export(tmp_path / "b.jsonl.gz", "laptop", rows)
+    for path, target, threads, pipeline, rtf in ((a, "android", 4, 60.0, 0.30),
+                                                  (b, "host", 4, 12.0, 0.06)):
+        _set_meta(path, config_hash="a" * 64, execution={"target": target, "threads": threads},
+                  speed={"scope": "warm-batch-aggregate", "threads": threads, "pipeline_s": pipeline, "rtf": rtf})
+    res = compare_runs.compare(*compare_runs.load(a), *compare_runs.load(b), iters=200)
+    assert res["same_method"] is True and res["comparison"] == "same method, different execution"
+    assert res["speed"]["scope"] == "warm-batch-aggregate"
+    text = compare_runs.render(res)
+    assert "same method, different execution" in text and "Warm-batch RTF" in text
+
+
+def test_different_method_hashes_are_labeled_cross_method(tmp_path):
+    rows = [_erow("u1", 10, 1)]
+    a = _export(tmp_path / "a.jsonl.gz", "A", rows)
+    b = _export(tmp_path / "b.jsonl.gz", "B", rows)
+    _set_meta(a, config_hash="a" * 64)
+    _set_meta(b, config_hash="b" * 64)
+    res = compare_runs.compare(*compare_runs.load(a), *compare_runs.load(b), iters=200)
+    assert res["same_method"] is False and res["comparison"] == "different methods/runtimes"
+    assert any("cross-method" in w for w in res["warnings"])
 
 
 def test_comparison_refuses_mixed_normalizations_and_warns_on_gaps(tmp_path):

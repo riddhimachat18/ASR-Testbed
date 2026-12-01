@@ -3,18 +3,20 @@
 The CPU and GPU machines have separate databases whose audio ids differ, so results move between them as these
 exports and are compared with scripts/compare_runs.py, matched on audio.external_id (the LibriSpeech utterance ID).
 
-    python -m scripts.export_runs --model faster-whisper-tiny --machine mac-cpu            # the only config
-    python -m scripts.export_runs --model faster-whisper-tiny --config-hash 3fa1 --machine rtx3050
+    python -m scripts.export_runs --model faster-whisper-tiny --machine mac-cpu            # the only execution
+    python -m scripts.export_runs --model faster-whisper-tiny --config-hash 3fa1 \
+        --execution-key 9ab2 --machine rtx3050
+
+A method hash can cover several executions: the same whisper.cpp method on a phone and on a laptop. They are
+different run sets and are never mixed into one export; pass --execution-key when more than one exists.
 
 Writes results/exports/<machine>_<model>_<hash8>_<normalization>.jsonl.gz (one JSON line per file) and a
-.meta.json beside it (config, runtime, summary, git commit). Exports are small (~1-2 MB) and are committed.
+.meta.json beside it (config, execution, summary, git commit). Exports are small (~1-2 MB) and are committed.
 Export BEFORE re-scoring with another normalization: re-scoring overwrites the stored scores.
 """
 from __future__ import annotations
 
 import argparse
-import gzip
-import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,8 +29,10 @@ from app.config import get_settings
 from app.db.models import Audio, Dataset, ReferenceTranscript, RunStatus, TranscriptionRun
 from app.db.session import make_engine, make_session_factory
 from app.evaluation.summary import git_commit, summarize
+from app.pipeline.execution import (attach_execution_key, canonical_execution, execution_from_meta,
+                                    execution_key_from_profile, execution_summary_from_profile)
+from app.pipeline.export import EXPORT_FORMAT, summary_rows, write_export
 
-EXPORT_FORMAT = 1
 _STATUS_RANK = {RunStatus.done: 2, RunStatus.failed: 1}
 
 
@@ -42,7 +46,22 @@ def config_hashes(s, dataset_id: str, model: str) -> dict[str | None, int]:
     return out
 
 
-def collect(s, dataset_id: str, model: str, cfg_hash: str) -> tuple[list[dict], dict]:
+def execution_options(s, dataset_id: str, model: str, cfg_hash: str) -> dict[str | None, dict]:
+    """Executions present under one method hash: the phone and the laptop are separate run sets."""
+    q = (select(TranscriptionRun)
+         .join(Audio, Audio.id == TranscriptionRun.audio_id)
+         .where(Audio.dataset_id == dataset_id, TranscriptionRun.model_version == model,
+                TranscriptionRun.config_hash == cfg_hash))
+    out: dict[str | None, dict] = {}
+    for run in s.scalars(q):
+        key = execution_key_from_profile(run.profile)
+        item = out.setdefault(key, {"runs": 0, "summary": execution_summary_from_profile(run.profile)})
+        item["runs"] += 1
+    return out
+
+
+def collect(s, dataset_id: str, model: str, cfg_hash: str,
+            execution_key: str | None = None) -> tuple[list[dict], dict]:
     """One row per audio file (its latest done run, else its latest failed run) and the config."""
     q = (select(TranscriptionRun, Audio, ReferenceTranscript.text)
          .join(Audio, Audio.id == TranscriptionRun.audio_id)
@@ -52,9 +71,12 @@ def collect(s, dataset_id: str, model: str, cfg_hash: str) -> tuple[list[dict], 
                 TranscriptionRun.status.in_([RunStatus.done, RunStatus.failed])))
     best: dict[str, tuple] = {}
     for run, audio, ref in s.execute(q):
-        key = (_STATUS_RANK[run.status], run.created_at)
-        if audio.id not in best or key > best[audio.id][0]:
-            best[audio.id] = (key, run, audio, ref)
+        key = execution_key_from_profile(run.profile)
+        if execution_key is not None and key != execution_key:
+            continue
+        order = (_STATUS_RANK[run.status], run.created_at)
+        if audio.id not in best or order > best[audio.id][0]:
+            best[audio.id] = (order, run, audio, ref)
     rows, config = [], None
     for _, run, audio, ref in best.values():
         config = run.config
@@ -67,28 +89,41 @@ def collect(s, dataset_id: str, model: str, cfg_hash: str) -> tuple[list[dict], 
                                      "ref_chars", "char_substitutions", "char_deletions", "char_insertions")},
             "latency_s": run.latency, "profile": run.profile, "started_at": run.started_at.isoformat()
             if run.started_at else None, "run_id": run.id, "config_hash": run.config_hash,
+            "execution_key": execution_key_from_profile(run.profile),
         })
     rows.sort(key=lambda r: r["utt_id"] or "")
     return rows, config
 
 
-def summary_rows(rows: list[dict]) -> list[dict]:
-    return [{"status": r["status"], "wer": r["wer"], "latency": r["latency_s"], "profile": r["profile"],
-             "started_at": r["started_at"], "duration": r["duration_s"],
-             "metrics": {k: r[k] for k in ("ref_words", "word_substitutions", "word_deletions", "word_insertions",
-                                           "ref_chars", "char_substitutions", "char_deletions", "char_insertions",
-                                           "normalization")} if r["wer"] is not None else None}
-            for r in rows]
+def _select_execution(options: dict[str | None, dict], wanted: str | None) -> str | None:
+    if wanted:
+        matches = [key for key in options if key and key.startswith(wanted)]
+        if len(matches) == 1:
+            return matches[0]
+        listing = "\n".join(_format_execution(key, item) for key, item in options.items())
+        sys.exit(f"{'no' if not matches else 'several'} execution keys match {wanted!r}. Available:\n{listing}")
+    if len(options) == 1:
+        return next(iter(options))
+    listing = "\n".join(_format_execution(key, item) for key, item in options.items())
+    sys.exit(f"several executions share this method hash; pass --execution-key. Available:\n{listing}")
+
+
+def _format_execution(key: str | None, item: dict) -> str:
+    s = item.get("summary") or {}
+    where = " · ".join(str(v) for v in (s.get("target"), s.get("machine"), s.get("mode")) if v)
+    return f"  {key or 'unknown'}  ({item['runs']} runs)  {where}"
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Export a model + config's runs for cross-machine comparison")
+    ap = argparse.ArgumentParser(description="Export one execution of a model + config for comparison")
     ap.add_argument("--model", required=True)
     ap.add_argument("--machine", required=True, help="label for where the runs ran, e.g. mac-cpu or rtx3050")
     ap.add_argument("--dataset", default="librispeech-test-clean")
     ap.add_argument("--config-hash", help="full hash or a unique prefix; optional when only one exists")
+    ap.add_argument("--execution-key", help="full key or a unique prefix; optional when only one execution exists")
     ap.add_argument("--worker-concurrency", type=int, help="Celery workers that ran these runs (for speed comparisons)")
     ap.add_argument("--out", help="default: results/exports/<machine>_<model>_<hash8>_<normalization>.jsonl.gz")
+    ap.add_argument("--force", action="store_true", help="overwrite an existing export")
     a = ap.parse_args()
 
     st = get_settings()
@@ -104,7 +139,8 @@ def main() -> None:
             sys.exit(f"{'no' if not matching else 'several'} config hashes match for {a.model} on {a.dataset}; "
                      f"pass --config-hash. Available:\n{listing}")
         cfg_hash = matching[0]
-        rows, config = collect(s, ds.id, a.model, cfg_hash)
+        execution_key = _select_execution(execution_options(s, ds.id, a.model, cfg_hash), a.execution_key)
+        rows, config = collect(s, ds.id, a.model, cfg_hash, execution_key)
 
     missing = sum(r["utt_id"] is None for r in rows)
     if missing:
@@ -115,18 +151,18 @@ def main() -> None:
         sys.exit(f"runs are scored under several normalizations {sorted(map(str, norms))}; re-score first")
     normalization = next(iter(norms), None) or "unscored"
 
+    execution = attach_execution_key(canonical_execution(execution_from_meta(None, rows)))
     out = Path(a.out or f"results/exports/{a.machine}_{a.model}_{cfg_hash[:8]}_{normalization}.jsonl.gz")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(out, "wt", encoding="utf-8") as f:
-        for r in rows:
-            f.write(json.dumps(r, sort_keys=True, default=str) + "\n")
     meta = {"format": EXPORT_FORMAT, "model": a.model, "dataset": a.dataset, "machine": a.machine,
             "config_hash": cfg_hash, "config": config, "normalization": normalization,
+            "execution": execution, "execution_key": execution_key or execution.get("key"),
             "worker_concurrency": a.worker_concurrency,
             "exported_at": datetime.now(timezone.utc).isoformat(), "git_commit": git_commit(),
             "files": len(rows), "summary": summarize(summary_rows(rows))}
-    meta_path = out.with_name(out.name.replace(".jsonl.gz", "") + ".meta.json")
-    meta_path.write_text(json.dumps(meta, indent=2, default=str))
+    try:
+        meta_path = write_export(rows, meta, out, a.force)
+    except FileExistsError as e:
+        raise SystemExit(str(e)) from e
     w = meta["summary"].get("wer", {}).get("micro")
     print(f"exported {len(rows)} files ({meta['summary']['runs_done']} done, WER {w}) to {out}\nmeta: {meta_path}")
 

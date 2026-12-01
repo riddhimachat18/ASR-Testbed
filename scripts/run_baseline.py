@@ -22,7 +22,8 @@ What it does
   1. Resolves the run config: --config JSON, overridden by --device/--compute-type/--beam-size/--temperature;
      unset hardware options take this machine's DEVICE/COMPUTE_TYPE. The config hash identifies the run set.
   2. Creates a run for every file of the dataset that has a reference and no queued/processing/done run with
-     the same model and config hash, and enqueues it to Celery after committing.
+     the same model, config hash and execution identity (this machine's runtime), and enqueues it to Celery
+     after committing. A run imported from another machine is reused only when it executed there.
   3. Waits until every run is done or failed, then writes results/<CPU|GPU>/baseline_<model>_<device>-<compute>
      _<timestamp>.json (see app/evaluation/summary.py and results/README.md for the fields).
 
@@ -48,8 +49,10 @@ from app.db.models import Audio, Dataset, ReferenceTranscript, RunStatus, Transc
 from app.db.repositories import RunRepo
 from app.db.session import make_engine, make_session_factory
 from app.evaluation.summary import git_commit, summarize
+from app.pipeline.execution import execution_key, execution_key_from_profile
 from app.pipeline.registry import ModelRegistry
-from app.pipeline.run_config import ConfigInvalid, resolve_run_config
+from app.pipeline.run_config import ConfigInvalid, RunConfig, resolve_run_config
+from app.pipeline.runtime_info import runtime_info
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("run_baseline")
@@ -112,40 +115,48 @@ def dataset_audio_ids(s, dataset: str, limit: int | None) -> list[str]:
     return ids[:limit] if limit else ids
 
 
-def submit_runs(sf, dataset: str, model: str, cfg: dict, cfg_hash: str, limit: int | None) -> list[str]:
-    """Run ids covering the dataset for this model + config: existing live runs are reused, the rest created
-    and enqueued."""
+def submit_runs(sf, dataset: str, model: str, cfg: dict, cfg_hash: str, limit: int | None,
+                execution_key: str | None = None) -> list[str]:
+    """Run ids covering the dataset for this method + execution: existing live runs are reused, the rest are
+    created and enqueued. A run of the same method on another machine is not reused."""
     from app.celery_app import process_run  # imported here so nothing connects to Redis before it is needed
 
     with sf() as s:
         audio_ids = dataset_audio_ids(s, dataset, limit)
-        existing = {a: rid for a, rid in s.execute(
-            select(TranscriptionRun.audio_id, TranscriptionRun.id).where(
-                TranscriptionRun.audio_id.in_(audio_ids), TranscriptionRun.model_version == model,
-                TranscriptionRun.config_hash == cfg_hash,
-                TranscriptionRun.status.in_([RunStatus.queued, RunStatus.processing, RunStatus.done])))}
+        existing = {}
+        for audio_id, rid, profile in s.execute(
+                select(TranscriptionRun.audio_id, TranscriptionRun.id, TranscriptionRun.profile).where(
+                    TranscriptionRun.audio_id.in_(audio_ids), TranscriptionRun.model_version == model,
+                    TranscriptionRun.config_hash == cfg_hash,
+                    TranscriptionRun.status.in_([RunStatus.queued, RunStatus.processing, RunStatus.done]))):
+            if execution_key_from_profile(profile) == execution_key:
+                existing[audio_id] = rid
         new = [RunRepo(s).add(a, model, cfg, config_hash=cfg_hash).id for a in audio_ids if a not in existing]
         s.commit()
     for rid in new:  # after the commit, so a worker always finds the row
         process_run.delay(rid)
-    log.info("%d files: %d runs reused, %d created and enqueued", len(audio_ids), len(existing), len(new))
+    log.info("%d files: %d runs reused, %d created and enqueued (execution %s)", len(audio_ids),
+             len(existing), len(new), (execution_key or "unknown")[:12])
     return list(existing.values()) + new
 
 
-def existing_runs(sf, dataset: str, model: str, cfg_hash: str, limit: int | None) -> list[str]:
-    """--no-submit: the runs already in the database; queued ones are re-enqueued (e.g. after a Redis restart)."""
+def existing_runs(sf, dataset: str, model: str, cfg_hash: str, limit: int | None,
+                  execution_key: str | None = None) -> list[str]:
+    """--no-submit: the runs already in the database for this execution; queued ones are re-enqueued."""
     from app.celery_app import process_run
 
     with sf() as s:
         audio_ids = dataset_audio_ids(s, dataset, limit)
-        rows = s.execute(select(TranscriptionRun.id, TranscriptionRun.status).where(
+        rows = s.execute(select(TranscriptionRun.id, TranscriptionRun.status, TranscriptionRun.profile).where(
             TranscriptionRun.audio_id.in_(audio_ids), TranscriptionRun.model_version == model,
             TranscriptionRun.config_hash == cfg_hash)).all()
-    for rid, status in rows:
+    rows = [r for r in rows if execution_key_from_profile(r.profile) == execution_key]
+    for rid, status, _ in rows:
         if status == RunStatus.queued:
             process_run.delay(rid)
-    log.info("found %d existing runs (%d re-enqueued)", len(rows), sum(st == RunStatus.queued for _, st in rows))
-    return [rid for rid, _ in rows]
+    log.info("found %d existing runs for this execution (%d re-enqueued)", len(rows),
+             sum(st == RunStatus.queued for _, st, _ in rows))
+    return [rid for rid, _, _ in rows]
 
 
 def wait_for_runs(sf, run_ids: list[str]) -> None:
@@ -198,22 +209,25 @@ def main() -> None:
     settings = get_settings()
     sf = make_session_factory(make_engine(settings.database_url))
     registry = ModelRegistry(settings)
-    if a.model not in registry.names():
-        sys.exit(f"unknown model {a.model!r}; available: {registry.names()}")
+    if a.model not in registry.server_names():
+        sys.exit(f"unknown server model {a.model!r}; available: {registry.server_names()}")
     try:
         cfg, cfg_hash = resolve_run_config(a.model, build_raw_config(a), registry.options_model(a.model))
     except ConfigInvalid as e:
         sys.exit(f"invalid config: {e.errors}")
     opts = cfg.get("model_options", {})
-    log.info("model=%s config_hash=%s options=%s decoding=%s", a.model, cfg_hash[:12], opts, cfg["decoding"])
+    expected_runtime = runtime_info(registry.get(a.model), RunConfig.model_validate(cfg), settings.vad_device)
+    execution_key_value = execution_key(expected_runtime)
+    log.info("model=%s config_hash=%s execution_key=%s options=%s decoding=%s", a.model, cfg_hash[:12],
+             (execution_key_value or "unknown")[:12], opts, cfg["decoding"])
     vocab = cfg["decoding"].get("vocabulary")
     if vocab and vocab["mode"] == "prompt" and not a.no_submit:
         check_prompt_length(registry, a.model, cfg)
 
     if a.no_submit:
-        run_ids = existing_runs(sf, a.dataset, a.model, cfg_hash, a.limit)
+        run_ids = existing_runs(sf, a.dataset, a.model, cfg_hash, a.limit, execution_key_value)
     else:
-        run_ids = submit_runs(sf, a.dataset, a.model, cfg, cfg_hash, a.limit)
+        run_ids = submit_runs(sf, a.dataset, a.model, cfg, cfg_hash, a.limit, execution_key_value)
     if a.no_wait:
         log.info("submitted; re-run with --no-submit to wait and report")
         return

@@ -7,9 +7,11 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from app.db.models import Base
+from app.db.models import Base, TranscriptionRun
 from app.db.repositories import UserRepo
+from app.dashboard.data import DashboardData
 from app.main import create_app
+from app.pipeline.execution import attach_execution_key
 from tests.test_evaluation import _post, _wait_done
 
 FIXED = json.dumps({"chunking": {"strategy": "fixed"}})
@@ -57,6 +59,49 @@ def _wait_features(c, timeout=3.0):
                 return
         time.sleep(0.02)
     raise AssertionError("no audio features")
+
+
+def test_exports_of_the_same_method_on_two_machines_are_separate_groups(settings, tmp_path):
+    exports = tmp_path / "exports"
+    exports.mkdir()
+    for name, target, machine, device in (("phone", "android", "android-sm-m346b",
+                                           {"model": "SM-M346B", "abi": "arm64-v8a"}),
+                                          ("laptop", "host", "laptop-x86", {"abi": "x86_64"})):
+        execution = attach_execution_key({"target": target, "machine": machine, "mode": "warm-batch",
+                                          "threads": 4, "device": device})
+        row = {"utt_id": "u1", "status": "done", "wer": 0.1, "ref_words": 10,
+               "word_substitutions": 1, "word_deletions": 0, "word_insertions": 0,
+               "latency_s": None, "duration_s": 1.0, "profile": {"timings": {"inference_s": 0.2}}}
+        with gzip.open(exports / f"{name}.jsonl.gz", "wt") as f:
+            f.write(json.dumps(row) + "\n")
+        (exports / f"{name}.meta.json").write_text(json.dumps({
+            "model": "whisper-cpp-tiny", "machine": machine, "config_hash": "a" * 64,
+            "normalization": "whisper-en-v1", "dataset": "d", "execution": execution,
+            "execution_key": execution["key"]}))
+    with _client(settings, dashboard_exports_dir=str(exports)) as c:
+        groups = [g for g in DashboardData(c.app.state.session_factory, str(exports)).groups()
+                  if g["src"] == "export"]
+    assert len(groups) == 2
+    assert len({g["execution_key"] for g in groups}) == 2
+    assert {g["machine"] for g in groups} == {"android-sm-m346b", "laptop-x86"}
+
+
+def test_legacy_run_without_a_stored_execution_key_is_still_grouped_and_visible(dash):
+    key = _user(dash)
+    sub = _post(dash, key, reference="this is a dummy transcript", model_version="stub-prepared", config=FIXED,
+                dataset="d")
+    assert _wait_done(dash, key, sub["run_id"])["status"] == "done"
+    with dash.app.state.session_factory() as s:
+        run = s.get(TranscriptionRun, sub["run_id"])
+        profile = dict(run.profile)
+        profile.pop("execution", None)
+        profile["runtime"] = {k: v for k, v in profile["runtime"].items() if k != "execution_key"}
+        run.profile = profile
+        s.commit()
+    data = DashboardData(dash.app.state.session_factory, None)
+    group = next(g for g in data.groups() if g["src"] == "db" and g["model"] == "stub-prepared")
+    assert group["execution_key"]  # derived from profile.runtime
+    assert len(data.rows(group["key"])) == 1
 
 
 def test_page_and_static_assets_are_served(dash):

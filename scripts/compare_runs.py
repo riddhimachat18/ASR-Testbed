@@ -9,8 +9,10 @@ micro-WERs each time; the 2.5th and 97.5th percentiles of the difference give th
 two-sided p is twice the share of resamples on the far side of zero. If the interval contains 0, the data do
 not show a difference.
 
-Refused: different normalizations. Warned: different datasets or reference texts, files present in only one
-export, and speed differences when worker concurrency is unknown or differs.
+The metadata `config_hash` identifies the method. If both exports have the same hash, the report says "same
+method, different execution" and may compare warm-batch pipeline/RTF; otherwise it is a cross-method/runtime
+comparison. Refused: different normalizations. Warned: different method hashes, datasets or reference texts,
+files present in only one export, and per-run speed differences when worker concurrency is unknown or differs.
 """
 from __future__ import annotations
 
@@ -57,6 +59,17 @@ def paired_bootstrap(ref: np.ndarray, ea: np.ndarray, eb: np.ndarray, iters: int
     return {"ci95": (float(lo), float(hi)), "p": p, "iters": iters}
 
 
+def _same_method(meta_a: dict, meta_b: dict) -> bool:
+    a, b = meta_a.get("config_hash"), meta_b.get("config_hash")
+    return bool(a and b and a == b)
+
+
+def _execution(meta: dict) -> dict:
+    execution = meta.get("execution") or {}
+    return {"target": execution.get("target"), "machine": meta.get("machine"), "mode": execution.get("mode"),
+            "threads": execution.get("threads")}
+
+
 def compare(meta_a: dict, rows_a: dict, meta_b: dict, rows_b: dict, iters: int = 10_000) -> dict:
     na, nb = meta_a.get("normalization"), meta_b.get("normalization")
     norm_a = na or next((r["normalization"] for r in rows_a.values() if r.get("normalization")), None)
@@ -64,6 +77,12 @@ def compare(meta_a: dict, rows_a: dict, meta_b: dict, rows_b: dict, iters: int =
     if norm_a != norm_b:
         raise ValueError(f"different normalizations ({norm_a} vs {norm_b}); re-score one side first")
     warnings = []
+    same_method = _same_method(meta_a, meta_b)
+    if meta_a.get("config_hash") and meta_b.get("config_hash") and not same_method:
+        warnings.append("different method config hashes: this is a cross-method/runtime comparison, not a "
+                        "hardware-only comparison")
+    elif not meta_a.get("config_hash") or not meta_b.get("config_hash"):
+        warnings.append("one or both exports have no config_hash; method identity is unknown")
     if meta_a.get("dataset") != meta_b.get("dataset"):
         warnings.append(f"different datasets: {meta_a.get('dataset')} vs {meta_b.get('dataset')}")
     only_a = sorted(set(rows_a) - set(rows_b))
@@ -86,8 +105,14 @@ def compare(meta_a: dict, rows_a: dict, meta_b: dict, rows_b: dict, iters: int =
     wa, wb = ea.sum() / ref.sum(), eb.sum() / ref.sum()
     boot = paired_bootstrap(ref, ea, eb, iters)
     per_file = sorted(((int(eb[i] - ea[i]), u) for i, u in enumerate(common)), reverse=True)
+    comparison = ("same method, different execution" if same_method and
+                  (_execution(meta_a) != _execution(meta_b)) else
+                  "same method, same execution" if same_method else "different methods/runtimes")
     res = {
         "a": meta_a.get("label"), "b": meta_b.get("label"), "normalization": norm_a, "files": len(common),
+        "same_method": same_method, "comparison": comparison,
+        "config_hash_a": meta_a.get("config_hash"), "config_hash_b": meta_b.get("config_hash"),
+        "execution_a": _execution(meta_a), "execution_b": _execution(meta_b),
         "ref_words": int(ref.sum()), "wer_a": float(wa), "wer_b": float(wb), "diff": float(wb - wa),
         **boot, "errors_a": {k: int(sum(rows_a[u][k] for u in common)) for k in ERR},
         "errors_b": {k: int(sum(rows_b[u][k] for u in common)) for k in ERR},
@@ -119,6 +144,12 @@ def _mean(vals):
 
 
 def _speed(meta_a, rows_a, meta_b, rows_b, common, warnings) -> dict | None:
+    sa, sb = meta_a.get("speed") or {}, meta_b.get("speed") or {}
+    if _same_method(meta_a, meta_b) and sa.get("scope") == sb.get("scope") == "warm-batch-aggregate":
+        def batch(sp):
+            return {"pipeline_s": sp.get("pipeline_s"), "rtf": sp.get("rtf"),
+                    "threads": sp.get("threads"), "files": sp.get("files")}
+        return {"scope": "warm-batch-aggregate", "a": batch(sa), "b": batch(sb)}
     ca, cb = meta_a.get("worker_concurrency"), meta_b.get("worker_concurrency")
     if ca is None or cb is None or ca != cb:
         warnings.append(f"worker concurrency {ca} vs {cb}: latency and RTF are not compared")
@@ -138,6 +169,9 @@ def render(res: dict) -> str:
     verdict = ("no difference shown (interval contains 0)" if lo <= 0 <= hi
                else ("B is worse" if res["diff"] > 0 else "B is better"))
     lines = [
+        f"Comparison: {res['comparison']}.",
+        f"Method hash: A `{res.get('config_hash_a') or 'unknown'}`; B `{res.get('config_hash_b') or 'unknown'}`.",
+        "",
         f"| | A: {res['a']} | B: {res['b']} |", "| --- | --- | --- |",
         f"| WER ({res['normalization']}, {res['files']} paired files) | {res['wer_a']:.2%} | {res['wer_b']:.2%} |",
         *(f"| {k.replace('word_', '').capitalize()} | {res['errors_a'][k]} | {res['errors_b'][k]} |" for k in ERR),
@@ -151,9 +185,14 @@ def render(res: dict) -> str:
     if res.get("speed"):
         sa, sb = res["speed"]["a"], res["speed"]["b"]
         fmt = lambda v: "n/a" if v is None else f"{v:.3f}"  # noqa: E731
-        lines += [f"| Mean RTF ({res['speed']['worker_concurrency']} worker) | {fmt(sa['rtf_mean'])} | "
-                  f"{fmt(sb['rtf_mean'])} |",
-                  f"| Mean inference-only RTF | {fmt(sa['inference_rtf_mean'])} | {fmt(sb['inference_rtf_mean'])} |"]
+        if res["speed"].get("scope") == "warm-batch-aggregate":
+            lines += [f"| Warm-batch pipeline ({sa.get('threads')} vs {sb.get('threads')} threads) | "
+                      f"{fmt(sa.get('pipeline_s'))} s | {fmt(sb.get('pipeline_s'))} s |",
+                      f"| Warm-batch RTF | {fmt(sa.get('rtf'))} | {fmt(sb.get('rtf'))} |"]
+        else:
+            lines += [f"| Mean RTF ({res['speed']['worker_concurrency']} worker) | {fmt(sa['rtf_mean'])} | "
+                      f"{fmt(sb['rtf_mean'])} |",
+                      f"| Mean inference-only RTF | {fmt(sa['inference_rtf_mean'])} | {fmt(sb['inference_rtf_mean'])} |"]
     lines += ["", f"B - A = {res['diff'] * 100:+.2f} points; 95% paired-bootstrap interval "
               f"[{lo * 100:+.2f}, {hi * 100:+.2f}], p = {res['p']:.3f} ({res['iters']} resamples): {verdict}.",
               f"Files where B made more errors: {res['files_b_worse']}; fewer: {res['files_b_better']}."]

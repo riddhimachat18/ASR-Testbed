@@ -78,6 +78,25 @@ def test_leaderboard_keeps_normalizations_apart(client, make_user):
     assert all(r["runs"] == 1 for r in lb)
 
 
+def test_leaderboard_keeps_executions_apart(client, make_user):
+    _, key = make_user("alice")
+    a = _post(client, key, reference="this is a dummy transcript", dataset="d1")
+    b = _post(client, key, reference="this is a dummy transcript", dataset="d1")
+    for sub in (a, b):
+        _wait_done(client, key, sub["run_id"])
+    with client.app.state.session_factory() as s:
+        run = s.get(TranscriptionRun, b["run_id"])
+        profile = dict(run.profile)
+        execution = {k: v for k, v in (profile.get("execution") or {}).items() if k != "key"}
+        execution["machine"] = "other-machine"
+        profile["execution"] = execution
+        run.profile = profile
+        s.commit()
+    lb = client.get("/datasets/d1/leaderboard", headers={"X-API-Key": key}).json()
+    assert len(lb) == 2 and {r["runs"] for r in lb} == {1}
+    assert len({r["execution_key"] for r in lb}) == 2
+
+
 def test_faster_whisper_run_records_decoder_stats(client, make_user, monkeypatch):
     from app.pipeline import faster_whisper_wrapper as fw
     from tests.test_hardware_options import _FakeModel, _Seg
