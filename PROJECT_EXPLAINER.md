@@ -135,7 +135,7 @@ Used throughout for audio array operations and — critically — as the storage
                            ▼
 ┌─────────────────────────────────────────────────────────────┐
 │  FastAPI  (uvicorn, port 8001)                              │
-│  app/api/routes.py  — /audio  /runs  /leaderboard          │
+│  app/api/routes.py  — /audio /runs /scenarios /leaderboard │
 │  app/api/deps.py    — API key auth (SHA-256 lookup)        │
 │  app/dashboard/     — /dashboard  (live pipeline UI)       │
 └──────┬───────────────────────────────────────┬─────────────┘
@@ -311,7 +311,7 @@ The schema defined the core state machine: `transcription_runs.status` as a 4-st
 ---
 
 ### Stage H — Company Vocabulary (Part J step 3)
-**What was built:** `VocabularyConfig` in `run_config.py`, vocabulary decode integration in `faster_whisper_wrapper.py`, `--vocab` flag in `run_baseline.py`, `scripts/score_terms.py`, `tests/test_vocabulary.py`.
+**What was built:** `VocabularyConfig` in `run_config.py`, vocabulary decode integration in `faster_whisper_wrapper.py`, `--vocab` flag in `run_baseline.py`, `scripts/score_terms.py`, `tests/test_vocabulary.py`, plus the one-upload comparison endpoint (`POST /scenarios/company`), the Company scenario dashboard tab, and `tests/test_scenario.py`.
 
 **The problem:** Whisper's default vocabulary is trained on general text. Domain-specific terms — product names, acronyms, equipment codes — are frequently misspelled. "Kwikseal" becomes "quick seal", "RX-40" becomes "RX 40", "PTW" becomes "P.T.W." or "ptu".
 
@@ -326,6 +326,8 @@ The schema defined the core state machine: `transcription_runs.status` as a 4-st
 - Terms must be 1–64 characters, no commas (commas are the separator in the prompt text)
 - Terms must be unique case-insensitively
 - The total prompt must fit within Whisper's 223-token limit (`run_baseline.py` refuses a list that overflows and suggests `--vocab-groups` or `--vocab-mode hotwords`)
+
+**UI comparison path:** `AudioService.submit_runs` is the shared upload path behind `POST /audio` (one config) and `POST /scenarios/company` (two configs). The scenario endpoint builds a baseline and a treatment config, validates both with the same `resolve_run_config`, stores the blob once, creates one `Audio` row and two `TranscriptionRun` rows, commits once, and enqueues both. The treatment differs only by `decoding.vocabulary`, so the dashboard can compare two runs of the same audio without a second upload. The dashboard's JSON data layer remains read-only; the tab posts to the API with the operator's `X-API-Key`. There is no migration and no second inference path.
 
 **`scripts/score_terms.py`:** Measures how well a vocabulary helps vs hurts. Takes two exports (A: no vocabulary, B: with vocabulary), matches them by utterance, and reports:
 - **Term recall**: recognized / spoken, overall and per group/pattern. Acronyms and codes also match with letters spaced ("PTW" matches "p t w", "P.T.W.").
@@ -652,6 +654,8 @@ The dashboard is a single HTML page served from `app/dashboard/static/index.html
 | `GET /dashboard/api/stream` | Server-sent events (1/s): new runs finishing, queue counts |
 
 The dashboard reads both the live Postgres database **and** the committed `results/exports/*.jsonl.gz` files, so you can compare the RTX 3050 GPU runs against the MacBook CPU runs in the same chart without having both databases accessible.
+
+The Company scenario tab is the deliberate exception to the read-only rule: it posts one file to `POST /scenarios/company` using the API key entered in the page, then polls the normal `/runs/{id}` endpoints. No dashboard JSON endpoint writes.
 
 ---
 
