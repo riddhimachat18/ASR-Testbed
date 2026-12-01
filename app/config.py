@@ -47,6 +47,22 @@ class Settings(BaseSettings):
     encoder_cache_object: bool = False    # also keep outputs in the storage backend (S3/MinIO) under encoder/
     encoder_cache_admit_after: int = 2    # requests before an item is admitted to RAM
 
+    # --- on-device execution (scripts/whisper_cpp_bench.py) ---
+    # Where the runner executes: target, transport, staging directory and thread count. They describe an execution,
+    # not a model or runtime, so they carry neutral names. Recorded in `execution`/`profile.runtime`, never in the
+    # method hash. Machine settings, like DEVICE; a phone host and a control host keep their own .env. Flags win.
+    execution_target: Literal["android", "host"] = "android"  # which machine runs the CLI
+    android_adb: str = ""           # empty = adb on PATH, then the Android SDK's platform-tools/adb
+    android_home: str = ""          # SDK root; empty = ANDROID_SDK_ROOT, then the platform default install dir
+    android_remote_root: str = "/data/local/tmp/asr-bench"  # on-device staging directory
+    execution_threads: int = 4      # the CLI's -t; execution metadata, not part of the method
+
+    # whisper.cpp pins. Naming these after the runtime is correct while it is the only on-device runtime.
+    whisper_cpp_android_binary: str = "build/android/bin/whisper-cli"
+    whisper_cpp_host_binary: str = "build/bin/whisper-cli"
+    whisper_cpp_model: str = "data/models/ggml-tiny.bin"  # path only: the file's SHA-256 is the method
+    whisper_cpp_version: str = "v1.9.6"  # pinned tag; the binary's own --version wins when it reports one
+
     # --- evaluation ---
     normalizer: str = "whisper-en-v1"  # text normalization for new scores; see app/evaluation/metrics.py
     db_pool_size: int = 20
