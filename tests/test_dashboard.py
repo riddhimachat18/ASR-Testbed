@@ -62,6 +62,7 @@ def _wait_features(c, timeout=3.0):
 def test_page_and_static_assets_are_served(dash):
     page = dash.get("/dashboard")
     assert page.status_code == 200 and "ASR Testbed" in page.text
+    assert 'id="scenario"' in page.text and "Company scenario" in page.text
     assert dash.get("/dashboard/static/echarts.min.js").status_code == 200
     assert dash.get("/dashboard/static/..%2Fdata.py").status_code == 404
 

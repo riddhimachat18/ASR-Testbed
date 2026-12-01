@@ -57,7 +57,7 @@ section > p.lede { margin: 0 0 12px; color: var(--text-secondary); font-size: 13
 .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .g6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .span2 { grid-column: span 2; }
-@media (max-width: 1100px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } .g6 { grid-template-columns: repeat(3, 1fr); } .span2 { grid-column: auto; } }
+@media (max-width: 1100px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } .g6 { grid-template-columns: repeat(3, 1fr); } .span2 { grid-column: auto; } .scenario-row { grid-template-columns: 1fr; } }
 .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; min-width: 0; }
 .card h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
 .card .note { margin: 0 0 6px; color: var(--text-muted); font-size: 12px; }
@@ -98,6 +98,21 @@ tr.click:hover td { background: var(--surface-2); }
 .legendbar { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-secondary); margin: 0 0 10px; }
 .wf { max-height: 560px; overflow: auto; }
 .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-secondary); }
+.scenario-form { display: grid; gap: 8px; }
+.scenario-form label { display: grid; gap: 3px; font-size: 12.5px; color: var(--text-secondary); }
+.scenario-form input, .scenario-form select, .scenario-form textarea { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; width: 100%; }
+.scenario-form textarea { min-height: 64px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.scenario-form label.check { display: flex; align-items: center; gap: 6px; }
+.scenario-form label.check input { width: auto; padding: 0; border: 0; background: none; }
+.scenario-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.scenario-bench { display: grid; gap: 8px; margin: 10px 0; }
+.scenario-bench > div { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; border-bottom: 1px solid var(--grid); padding-bottom: 8px; }
+.scenario-bench b { font-variant-numeric: tabular-nums; }
+.scenario-bench > div > span:last-child { grid-column: 1 / -1; font-size: 12px; }
+.scenario-card .meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); margin-bottom: 8px; }
+.scenario-card .transcript { white-space: pre-wrap; line-height: 1.6; font-size: 13px; min-height: 70px; }
+.scenario-card .transcript mark { background: color-mix(in srgb, var(--s3) 28%, transparent); color: var(--text-primary); border-radius: 3px; padding: 0 2px; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--surface-2); border-radius: 3px; padding: 0 3px; }
 </style>
 </head>
 <body>
@@ -108,7 +123,7 @@ tr.click:hover td { background: var(--surface-2); }
   <button id="themeBtn" title="Switch light / dark">Theme</button>
 </header>
 <nav>
-  <a href="#live">Live</a><a href="#compare">Compare</a><a href="#time">Where the time goes</a>
+  <a href="#live">Live</a><a href="#compare">Compare</a><a href="#scenario">Company scenario</a><a href="#time">Where the time goes</a>
   <a href="#explore">Linked explorer</a><a href="#run">Run detail</a><a href="#data">Data</a><a href="#internals">Model internals</a>
 </nav>
 <main>
@@ -130,6 +145,65 @@ tr.click:hover td { background: var(--surface-2); }
   <div class="toolbar"><label><input type="checkbox" id="showDup"> show exports duplicated in this database</label><span id="groupCount" class="muted"></span><button id="refreshBtn" title="Reload per-run data for the selected groups">Reload charts</button></div>
   <div class="groups" id="groupPicker"><div class="empty">Loading groups…</div></div>
   <div class="card" style="margin-top:12px"><div class="scroll"><table id="groupTable"></table></div></div>
+</section>
+
+<section id="scenario">
+  <h2>Company scenario</h2>
+  <p class="lede">One upload, two runs through the same queue: the baseline and the same config plus a company vocabulary. Only <code>decoding.vocabulary</code> differs, so the cards show what the vocabulary changed. Writes need an API key; the dashboard token only reads.</p>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Setup</h3>
+      <div class="scenario-form">
+        <label>Company terms
+          <textarea id="scenarioTerms" rows="4" placeholder="Kwikseal, RX-40, LOTO, PTW"></textarea>
+        </label>
+        <div class="scenario-row">
+          <label>Mode<select id="scenarioMode"><option value="prompt">prompt (benchmarked)</option><option value="hotwords">hotwords (not benchmarked)</option></select></label>
+          <label>Model<select id="scenarioModel"><option value="faster-whisper-tiny">tiny (benchmarked)</option><option value="faster-whisper-base">base</option><option value="faster-whisper-small">small</option><option value="faster-whisper-medium">medium</option></select></label>
+        </div>
+        <div class="scenario-row">
+          <label>Language<select id="scenarioLanguage"><option value="en">English (en)</option><option value="">Auto-detect</option></select></label>
+          <label>Audio file<input id="scenarioFile" type="file" accept=".wav,.flac,.ogg,.mp3"></label>
+        </div>
+        <label class="check"><input id="scenarioPack" type="checkbox" checked> Pack VAD segments into 30 s windows (matches the benchmark)</label>
+        <label>Reference transcript <span class="muted">(optional; enables WER)</span>
+          <textarea id="scenarioReference" rows="2" placeholder="Paste the ground truth to score both runs"></textarea>
+        </label>
+        <label>API key <span class="muted">(write access; kept in this tab only)</span>
+          <input id="scenarioKey" type="password" autocomplete="off" placeholder="X-API-Key">
+        </label>
+      </div>
+      <div class="toolbar" style="margin-top:10px"><button id="scenarioRun">Run comparison</button><span id="scenarioStatus" class="muted">Idle.</span></div>
+    </div>
+    <div class="card">
+      <h3>Reference benchmark</h3>
+      <p class="note">This is the committed result, not this upload. It used 418 TTS clips, <code>faster-whisper-tiny</code>, CPU int8, <code>language=en</code>, <code>pack_segments=true</code>, prompt mode and 49 terms (25 company + 24 librispeech).</p>
+      <div class="scenario-bench">
+        <div><span class="muted">Term recall, all terms</span><b>18.6% → 76.2%</b><span class="muted">+57.7 pp; 95% CI +52.6 to +62.8</span></div>
+        <div><span class="muted">Company group</span><b>22.2% → 81.9%</b><span class="muted">+59.6 pp</span></div>
+        <div><span class="muted">Acronym pattern</span><b>52.3% → 84.1%</b><span class="muted">+31.8 pp</span></div>
+      </div>
+      <p class="note"><code>PTW</code> and <code>RX-40</code> were already 83.3% without the vocabulary; their individual intervals include zero. The significant acronym result is the aggregate pattern. Hotwords mode was not benchmarked.</p>
+      <p class="note">Live cards below show term <em>mentions</em>, not recall: without a reference there is no denominator. Full result: <code>results/comparisons/vocab_tts_tiny.json</code>.</p>
+    </div>
+  </div>
+  <div class="grid g2" id="scenarioResults" style="margin-top:12px">
+    <div class="card scenario-card">
+      <h3>Without vocabulary <span class="pill" id="scenarioBaseStatus">idle</span></h3>
+      <div class="meta" id="scenarioBaseMeta">—</div>
+      <div class="transcript" id="scenarioBaseText"><span class="muted">No run yet.</span></div>
+    </div>
+    <div class="card scenario-card">
+      <h3>With vocabulary <span class="pill" id="scenarioVocabStatus">idle</span></h3>
+      <div class="meta" id="scenarioVocabMeta">—</div>
+      <div class="transcript" id="scenarioVocabText"><span class="muted">No run yet.</span></div>
+    </div>
+    <div class="card span2" id="scenarioTermCard" style="display:none">
+      <h3>Term mentions</h3>
+      <p class="note">Visual aid only. The benchmark's term recall uses a reference transcript and <code>scripts/score_terms.py</code>; this table counts occurrences in each output.</p>
+      <div class="scroll"><table id="scenarioTermTable"></table></div>
+    </div>
+  </div>
 </section>
 
 <section id="time">
@@ -638,6 +712,184 @@ function openRunById(id) {
   openRun({ id, group: key.startsWith("db|") ? key : "db|", utt: id.slice(0, 8), status: lr.status, wer: lr.wer, latency_s: lr.latency_s, duration_s: lr.duration_s });
 }
 
+// ── company scenario: one upload, two runs; only decoding.vocabulary differs ──
+const SCEN = { busy: false };
+
+function scenarioTerms() {
+  const raw = $("scenarioTerms").value.split(/[\n,]+/).map(t => t.trim()).filter(Boolean);
+  const seen = new Set(), out = [];
+  for (const t of raw) { const k = t.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(t); } }
+  return out;
+}
+function scenarioValidate(terms) {
+  if (!terms.length) return "Enter at least one company term.";
+  if (terms.length > 200) return "At most 200 terms.";
+  const long = terms.find(t => t.length > 64);
+  if (long) return `Term too long (1-64 characters): ${long}`;
+  if (terms.some(t => t.includes(","))) return "Terms cannot contain commas.";
+  return null;
+}
+function escapeRegExp(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+function termRegex(term) {
+  const compact = term.replace(/[^A-Za-z0-9]/g, "");
+  const acronym = compact.length > 1 && compact === compact.toUpperCase() && /[A-Z]/.test(compact);
+  const body = acronym
+    ? [...compact].map(escapeRegExp).join("[\\s.\\-]*")
+    : escapeRegExp(term).replace(/\s+/g, "\\s+");
+  try { return new RegExp(`(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`, "giu"); }
+  catch (e) { return new RegExp(body, "giu"); }
+}
+function highlightTerms(text, terms) {
+  const s = String(text || "");
+  const pats = terms.map(termRegex).sort((a, b) => b.source.length - a.source.length);
+  if (!pats.length) return esc(s);
+  const re = new RegExp(pats.map(p => p.source).join("|"), "giu");
+  let out = "", last = 0, m;
+  while ((m = re.exec(s)) !== null) {
+    if (!m[0]) { re.lastIndex++; continue; }
+    out += esc(s.slice(last, m.index)) + `<mark>${esc(m[0])}</mark>`;
+    last = m.index + m[0].length;
+  }
+  return out + esc(s.slice(last));
+}
+function countTerms(text, terms) {
+  const s = String(text || "");
+  return Object.fromEntries(terms.map(t => [t, (s.match(termRegex(t)) || []).length]));
+}
+function scenarioStatus(msg, bad = false) {
+  $("scenarioStatus").textContent = msg;
+  $("scenarioStatus").style.color = bad ? css("--critical") : "";
+}
+function scenarioPill(id, status) {
+  const el = $(id); el.textContent = status || "—";
+  el.style.background = status === "failed" ? "color-mix(in srgb, var(--critical) 18%, transparent)" : "";
+}
+function scenarioError(body) {
+  const d = body && body.detail;
+  if (Array.isArray(d)) return d.map(e => `${(e.loc || []).join(".")}: ${e.msg || e}`).join("; ");
+  return typeof d === "string" ? d : JSON.stringify(body || {});
+}
+async function scenarioRunStatus(runId, key, onStatus) {
+  for (;;) {
+    const r = await fetch(`/runs/${encodeURIComponent(runId)}`, { headers: { "X-API-Key": key } });
+    if (!r.ok) throw new Error(`status ${r.status}`);
+    const j = await r.json();
+    if (onStatus) onStatus(j.status);
+    if (j.status === "done" || j.status === "failed") return j;
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+}
+async function scenarioDetail(runId, key) {
+  try { return await getJSON("run/" + encodeURIComponent(runId)); }
+  catch (e) {
+    const r = await fetch(`/runs/${encodeURIComponent(runId)}/result`, { headers: { "X-API-Key": key } });
+    return r.ok ? await r.json() : null;
+  }
+}
+function scenarioRender(label, status, detail, terms) {
+  const base = label === "without_vocabulary";
+  const prefix = base ? "scenarioBase" : "scenarioVocab";
+  const cfg = (detail && detail.config) || status.config || {};
+  const vocab = (cfg.decoding || {}).vocabulary || {};
+  const dec = (detail && detail.profile && detail.profile.decoder) || {};
+  const latency = detail && detail.latency_s != null ? detail.latency_s : status.latency;
+  const hash = (detail && detail.config_hash) || status.config_hash || "";
+  const meta = [
+    latency == null ? null : `${fmt(latency)} s`,
+    hash ? `hash ${hash.slice(0, 8)}` : null,
+    vocab.mode ? `mode ${vocab.mode}` : "no vocabulary",
+    Array.isArray(vocab.terms) ? `${vocab.terms.length} terms` : null,
+    dec.vocab_tokens == null ? null : `${dec.vocab_tokens} prompt tokens`,
+  ].filter(Boolean);
+  scenarioPill(prefix + "Status", status.status);
+  const text = (detail && detail.transcript) || "";
+  if (status.status === "failed") {
+    $(prefix + "Text").innerHTML = `<span class="muted">${esc(status.error || "failed")}</span>`;
+  } else {
+    $(prefix + "Text").innerHTML = text ? highlightTerms(text, terms) : '<span class="muted">No transcript.</span>';
+  }
+  const wer = detail && detail.wer != null ? detail.wer : status.wer;
+  if (wer != null) meta.push(`WER ${pct(wer)}`);
+  if (dec.vocab_truncated) {
+    meta.push("WARNING: prompt exceeds 223 tokens; use hotwords or fewer terms");
+    $(prefix + "Meta").style.color = css("--critical");
+  }
+  $(prefix + "Meta").textContent = meta.join(" · ");
+  return text;
+}
+function renderScenarioTerms(terms, baseText, vocabText) {
+  const a = countTerms(baseText, terms), b = countTerms(vocabText, terms);
+  $("scenarioTermCard").style.display = "";
+  $("scenarioTermTable").innerHTML = "<thead><tr><th>Term</th><th>Without</th><th>With</th><th>Δ</th></tr></thead><tbody>" +
+    terms.map(t => { const d = b[t] - a[t]; return `<tr><td>${esc(t)}</td><td>${a[t]}</td><td>${b[t]}</td><td>${d > 0 ? "+" + d : d}</td></tr>`; }).join("") +
+    "</tbody>";
+}
+async function runScenario() {
+  if (SCEN.busy) return;
+  const key = $("scenarioKey").value.trim();
+  if (!key) return scenarioStatus("Enter an API key (write access).", true);
+  const terms = scenarioTerms();
+  const bad = scenarioValidate(terms);
+  if (bad) return scenarioStatus(bad, true);
+  const file = $("scenarioFile").files[0];
+  if (!file) return scenarioStatus("Choose an audio file.", true);
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("terms", JSON.stringify(terms));
+  fd.append("mode", $("scenarioMode").value);
+  fd.append("model_version", $("scenarioModel").value);
+  fd.append("language", $("scenarioLanguage").value);
+  fd.append("pack_segments", $("scenarioPack").checked ? "true" : "false");
+  fd.append("dataset", "company-scenario");
+  const ref = $("scenarioReference").value.trim();
+  if (ref) fd.append("reference", ref);
+
+  SCEN.busy = true;
+  $("scenarioRun").disabled = true;
+  $("scenarioTermCard").style.display = "none";
+  $("scenarioBaseText").innerHTML = '<span class="muted">Submitting…</span>';
+  $("scenarioVocabText").innerHTML = '<span class="muted">Submitting…</span>';
+  $("scenarioBaseMeta").textContent = "—"; $("scenarioVocabMeta").textContent = "—";
+  $("scenarioBaseMeta").style.color = ""; $("scenarioVocabMeta").style.color = "";
+  scenarioPill("scenarioBaseStatus", "queued"); scenarioPill("scenarioVocabStatus", "queued");
+  scenarioStatus("Submitting one upload as two runs…");
+  try {
+    const r = await fetch("/scenarios/company", { method: "POST", headers: { "X-API-Key": key }, body: fd });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(scenarioError(body));
+    const runs = body.runs || [];
+    if (runs.length !== 2) throw new Error("Unexpected response from /scenarios/company");
+    scenarioStatus(`Submitted audio ${(body.audio_id || "").slice(0, 8)} · two runs queued.`);
+    const outputs = await Promise.all(runs.map(async (run) => {
+      const prefix = run.label === "without_vocabulary" ? "scenarioBase" : "scenarioVocab";
+      try {
+        const st = await scenarioRunStatus(run.run_id, key, s => scenarioPill(prefix + "Status", s));
+        const detail = await scenarioDetail(run.run_id, key);
+        return { run, status: st, text: scenarioRender(run.label, st, detail, terms), failed: st.status === "failed" };
+      } catch (e) {
+        scenarioPill(prefix + "Status", "failed");
+        $(prefix + "Text").innerHTML = `<span class="muted">${esc(e.message || e)}</span>`;
+        return { run, text: "", failed: true };
+      }
+    }));
+    const base = outputs.find(o => o.run.label === "without_vocabulary");
+    const vocab = outputs.find(o => o.run.label === "with_vocabulary");
+    if (base && vocab && !base.failed && !vocab.failed) {
+      renderScenarioTerms(terms, base.text, vocab.text);
+    }
+    const failed = outputs.filter(o => o.failed).length;
+    scenarioStatus(failed ? `${failed} run(s) failed.` : "Both runs finished. Compare the cards below.", failed > 0);
+  } catch (e) {
+    scenarioStatus(e.message || String(e), true);
+    $("scenarioBaseText").innerHTML = '<span class="muted">—</span>';
+    $("scenarioVocabText").innerHTML = '<span class="muted">—</span>';
+    scenarioPill("scenarioBaseStatus", "failed"); scenarioPill("scenarioVocabStatus", "failed");
+  } finally {
+    SCEN.busy = false;
+    $("scenarioRun").disabled = false;
+  }
+}
+
 // ── theme ────────────────────────────────────────────────────────────────────
 $("themeBtn").onclick = () => {
   const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -648,6 +900,7 @@ $("themeBtn").onclick = () => {
 };
 try { const t = localStorage.getItem("asr-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
 $("showDup").onchange = () => renderPicker();
+$("scenarioRun").onclick = runScenario;
 $("refreshBtn").onclick = async () => {
   S.selected.forEach(k => { if (k.startsWith("db|")) { delete S.rows[k]; delete S.stages[k]; } });
   S.groups = await getJSON("groups"); S.selected = S.selected.filter(k => groupByKey(k));
