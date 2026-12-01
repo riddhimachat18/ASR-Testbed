@@ -100,6 +100,15 @@ class FasterWhisperOptions(Strict):
             raise ValueError(f"compute_type '{self.compute_type}' needs device 'cuda'")
         return self
 
+    @classmethod
+    def validate_config(cls, cfg: RunConfig) -> None:
+        """The in-process server model always consumes the shared host-prepared stream."""
+        if cfg.audio.preprocessing != "host":
+            raise ValueError("faster-whisper runs require audio.preprocessing 'host'")
+        if cfg.chunking.strategy == "vad" and cfg.chunking.vad is not None \
+                and cfg.chunking.vad.backend == "silero-whispercpp":
+            raise ValueError("VAD backend 'silero-whispercpp' is only available on whisper.cpp targets")
+
 
 def faster_whisper_options(device: str, compute_type: str) -> type[BaseModel]:
     """FasterWhisperOptions whose defaults are this machine's settings.

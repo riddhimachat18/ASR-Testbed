@@ -187,6 +187,7 @@ def config_schema(request: Request, user: User = Depends(get_current_user)):
         "defaults": RunConfig().model_dump(mode="json"),
         "json_schema": RunConfig.model_json_schema(),
         "models": {n: reg.options_model(n).model_json_schema() for n in reg.names()},
+        "targets": {n: sorted(reg.targets(n)) for n in reg.names()},
     }
 
 

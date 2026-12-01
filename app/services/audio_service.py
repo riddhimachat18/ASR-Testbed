@@ -68,7 +68,7 @@ class AudioService:
         ext = os.path.splitext(filename or "")[1].lower()
         if ext not in ALLOWED_EXTENSIONS:
             raise UnsupportedFormat(f"extension {ext!r} not in {sorted(ALLOWED_EXTENSIONS)}")
-        if model_version not in self.registry.names():
+        if model_version not in self.registry.server_names():
             raise UnknownModel(model_version)
         if not configs:
             raise InvalidConfig([{"loc": ["config"], "msg": "at least one config is required", "type": "value_error"}])

@@ -10,6 +10,7 @@ from app.observability.logging import log_context, log_event
 from app.observability.tracing import Trace, activate, span
 from app.evaluation.metrics import DEFAULT_NORMALIZATION, get_normalizer
 from app.evaluation.service import score_text
+from app.pipeline.execution import attach_execution_key, execution_from_runtime
 from app.pipeline.prepare import AudioPreparer
 from app.pipeline.registry import ModelRegistry
 from app.pipeline.run_config import RunConfig
@@ -78,7 +79,11 @@ class RunProcessor:
                 run_attrs.update(model_version=model_version, config_hash=config_hash, audio_id=audio_id)
                 log_event(log, "run.started", model_version=model_version, config_hash=config_hash,
                           attempt=attempt, audio_id=audio_id)
-                profile["runtime"] = runtime_info(wrapper, cfg, self.vad_device)
+                runtime = runtime_info(wrapper, cfg, self.vad_device)
+                execution = attach_execution_key(execution_from_runtime(runtime))
+                runtime["execution_key"] = execution.get("key")
+                profile["runtime"] = runtime
+                profile["execution"] = execution
                 t = time.perf_counter()
                 with span("prepare"):
                     if wrapper.needs_preparation:  # cached resample + chunk plan (see derived.py)

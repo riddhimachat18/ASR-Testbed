@@ -24,10 +24,14 @@ class Strict(BaseModel):
 
 class AudioConfig(Strict):
     sample_rate: Literal[8000, 16000] = 16000  # rate the model sees; the stored original is never changed
+    # host   = the shared AudioPreparer decodes/resamples to 16 kHz mono on the host before the model sees it
+    # device = the original file is sent to the device and decoded/resampled there (whisper.cpp targets only)
+    # Hash-neutral at "host", which is the only behaviour that existed before this setting.
+    preprocessing: Literal["host", "device"] = "host"
 
 
 class VadConfig(Strict):
-    backend: Literal["silero", "webrtc"] = "silero"
+    backend: Literal["silero", "webrtc", "silero-whispercpp"] = "silero"
     threshold: float = Field(0.5, gt=0, lt=1)
     min_speech_ms: int = Field(250, ge=0, le=10_000)
     min_silence_ms: int = Field(100, ge=0, le=10_000)
@@ -35,7 +39,8 @@ class VadConfig(Strict):
 
 
 class ChunkingConfig(Strict):
-    strategy: Literal["vad", "fixed"] = "vad"
+    # none = no host-side chunk plan; the runtime receives the whole file and applies its own 30 s windows
+    strategy: Literal["vad", "fixed", "none"] = "vad"
     max_chunk_s: float = Field(30.0, gt=1, le=60)  # also the forced-cut fallback for VAD chunking
     overlap_s: float = Field(0.0, ge=0)            # fixed windows only
     vad: VadConfig | None = None                   # VAD chunking only
@@ -56,7 +61,11 @@ class ChunkingConfig(Strict):
                 raise ValueError("vad settings apply only to strategy 'vad'")
             if self.pack_segments:
                 raise ValueError("pack_segments applies only to strategy 'vad'")
-            if self.overlap_s >= self.max_chunk_s / 2:
+            if self.strategy == "none" and self.overlap_s != 0:
+                raise ValueError("overlap_s applies only to strategy 'fixed'; leave it at 0 with 'none'")
+            if self.strategy == "none" and self.max_chunk_s != 30.0:
+                raise ValueError("max_chunk_s applies only to strategy 'vad' or 'fixed'")
+            if self.strategy == "fixed" and self.overlap_s >= self.max_chunk_s / 2:
                 raise ValueError("overlap_s must be less than half of max_chunk_s")
         return self
 
@@ -107,6 +116,23 @@ class RunConfig(Strict):
     decoding: DecodingConfig = Field(default_factory=DecodingConfig)
     model_options: dict[str, Any] = Field(default_factory=dict)  # validated per model by the registry
 
+    @model_validator(mode="after")
+    def _preprocessing_consistent(self):
+        """Device-native audio cannot be segmented on the host.
+
+        Host-side VAD/fixed windows need the decoded 16 kHz signal. A device target that keeps the original file
+        must therefore either use whole-file mode or run VAD on the device (silero-whispercpp). Rejecting the
+        impossible combinations keeps the config honest and prevents two different methods from looking equal.
+        """
+        if self.audio.preprocessing != "device":
+            return self
+        if self.chunking.strategy == "fixed":
+            raise ValueError("device preprocessing cannot use host-side fixed chunking; use 'none' or 'vad'")
+        if self.chunking.strategy == "vad" and self.chunking.vad is not None \
+                and self.chunking.vad.backend != "silero-whispercpp":
+            raise ValueError("device preprocessing with VAD requires backend 'silero-whispercpp'")
+        return self
+
 
 class NoOptions(Strict):
     """Options model for wrappers that declare none: any option is rejected."""
@@ -114,6 +140,7 @@ class NoOptions(Strict):
 
 # (path in the resolved config, value that reproduces the behaviour from before the setting existed)
 HASH_NEUTRAL: tuple[tuple[tuple[str, ...], Any], ...] = (
+    (("audio", "preprocessing"), "host"),
     (("chunking", "pack_segments"), False),
     (("model_options", "condition_on_previous_text"), True),
     (("decoding", "vocabulary"), None),
@@ -161,5 +188,12 @@ def resolve_run_config(model_version: str, raw: dict, options_model: type[BaseMo
         cfg.model_options = options_model.model_validate(cfg.model_options).model_dump(mode="json")
     except ValidationError as e:
         raise ConfigInvalid(_errors(e, ("model_options",))) from e
+    # Optional runtime-specific cross-field rules (e.g. a whisper.cpp VAD file is required when the phone runs VAD).
+    validator = getattr(options_model, "validate_config", None)
+    if validator is not None:
+        try:
+            validator(cfg)
+        except ValueError as e:
+            raise ConfigInvalid([{"loc": ["config"], "msg": str(e), "type": "value_error"}]) from e
     resolved = strip_hash_neutral(cfg.model_dump(mode="json"))
     return resolved, config_hash(model_version, resolved)

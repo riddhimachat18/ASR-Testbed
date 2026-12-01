@@ -223,8 +223,8 @@ def main() -> None:
     run_config = None
     if a.model:
         registry = ModelRegistry(settings)
-        if a.model not in registry.names():
-            sys.exit(f"unknown model {a.model!r}; available: {registry.names()}")
+        if a.model not in registry.server_names():
+            sys.exit(f"unknown server model {a.model!r}; available: {registry.server_names()}")
         run_config = resolve_run_config(a.model, json.loads(a.config), registry.options_model(a.model))
 
     counts = import_split(sf_, get_storage(settings), source, dataset_name, user_id,

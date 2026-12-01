@@ -82,6 +82,28 @@ def test_valid_fixed_window_config():
     assert resolved["chunking"]["vad"] is None and resolved["chunking"]["overlap_s"] == 2.0
 
 
+def test_whole_file_strategy_is_a_real_method_choice():
+    plain, h = resolve({})
+    whole, whole_hash = resolve({"chunking": {"strategy": "none"}})
+    assert whole["chunking"]["strategy"] == "none" and whole["chunking"]["vad"] is None
+    assert whole_hash != h
+    assert RunConfig.model_validate(whole).chunking.strategy == "none"
+
+
+def test_device_preprocessing_is_hash_neutral_at_host_and_requires_a_device_compatible_plan():
+    plain, h = resolve({})
+    assert "preprocessing" not in plain["audio"]
+    assert resolve({"audio": {"preprocessing": "host"}})[1] == h
+    device, device_hash = resolve({"audio": {"preprocessing": "device"},
+                                   "chunking": {"strategy": "none"}})
+    assert device["audio"]["preprocessing"] == "device" and device_hash != h
+    with pytest.raises(ConfigInvalid, match="device preprocessing with VAD"):
+        resolve({"audio": {"preprocessing": "device"}})
+    with pytest.raises(ConfigInvalid, match="device preprocessing cannot use host-side fixed"):
+        resolve({"audio": {"preprocessing": "device"},
+                 "chunking": {"strategy": "fixed", "max_chunk_s": 30, "overlap_s": 0}})
+
+
 def test_model_options_are_validated_per_model():
     with pytest.raises(ConfigInvalid) as e:
         resolve({"model_options": {"compute_type": "int8"}})      # stub declares no such option
@@ -168,6 +190,8 @@ def test_config_schema_endpoint(client, make_user):
     assert body["defaults"]["decoding"]["beam_size"] == 5
     assert "force_error" in body["models"]["stub"]["properties"]
     assert "properties" in body["json_schema"]
+    assert body["targets"]["whisper-cpp-tiny"] == ["android", "host"]
+    assert body["targets"]["stub"] == ["server"]
     assert client.get("/config/schema").status_code == 401
 
 

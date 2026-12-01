@@ -47,7 +47,8 @@ def peak_rss_mb() -> float | None:
 
 
 def runtime_info(wrapper, cfg, vad_device: str) -> dict:
-    info = {**_static(), "vad_device": vad_device}
+    # target/mode are execution identity (app/pipeline/execution.py), not method settings.
+    info = {**_static(), "target": "server", "mode": "per-file", "vad_device": vad_device}
     resolve = getattr(wrapper, "resolve_hardware", None)
     if resolve is not None:
         device, compute_type = resolve(cfg)

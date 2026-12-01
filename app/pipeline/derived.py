@@ -192,7 +192,9 @@ class DerivedCache:
         started = time.perf_counter()
         with self.resampled(source_key, checksum, sample_rate, hits=hits) as wav:
             duration = sf.info(wav).duration
-            if chunking.strategy == "fixed":
+            if chunking.strategy == "none":
+                chunks = []  # no host plan: the runtime receives the whole file
+            elif chunking.strategy == "fixed":
                 chunks = plan_fixed_chunks(duration, chunking.max_chunk_s, chunking.overlap_s)
             else:
                 wav.seek(0)

@@ -58,6 +58,7 @@ class ReferenceResponse(BaseModel):
 class LeaderboardRow(BaseModel):
     model_version: str
     config_hash: str | None
+    execution_key: str | None = None
     normalization: str | None = None
     config: dict | None
     runs: int

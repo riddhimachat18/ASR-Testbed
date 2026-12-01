@@ -160,6 +160,16 @@ def test_fixed_chunks_are_cached_and_parameter_sensitive(storage):
     assert len(derived_keys(storage)) == 4                                   # resampled audio is reused throughout
 
 
+def test_whole_file_strategy_returns_no_plan_and_is_cached(storage):
+    cs = put(storage, "audio/a.wav", wav_bytes(40, 8000))
+    cache = DerivedCache(storage)
+    none = ChunkingConfig(strategy="none")
+    assert cache.chunks("audio/a.wav", cs, none, 16000) == []
+    assert len(derived_keys(storage)) == 2
+    assert cache.chunks("audio/a.wav", cs, none, 16000) == []
+    assert len(derived_keys(storage)) == 2
+
+
 def test_chunk_entry_records_its_checksum_and_parameters(storage):
     cs = put(storage, "audio/a.wav", wav_bytes(40, 8000))
     DerivedCache(storage).chunks("audio/a.wav", cs, FIXED, 16000)
