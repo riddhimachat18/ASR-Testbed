@@ -63,6 +63,9 @@ groups (from this database or from committed exports such as the RTX 3050 runs):
   in one chart and they light up in all of them; click a run for its span timeline and transcript diff.
 - **Data and model internals:** distributions of duration, chunks, padding, speech ratio, SNR and WER; WER
   against decoder confidence and compression ratio; median cost per call.
+- **Company scenario:** upload one recording, enter company terms, and compare a baseline run with the same run
+  plus `decoding.vocabulary` side by side. The two runs share one audio row. The dashboard's own JSON API stays
+  read-only; this tab posts to `POST /scenarios/company` with the API key you enter, which is kept in the page.
 
 Where the numbers come from:
 
@@ -98,6 +101,11 @@ Work that depends only on the audio is done before a run asks for it; the run th
     curl -H "X-API-Key: $KEY" -F file=@sample.wav -F model_version=faster-whisper-tiny localhost:8000/audio
     curl -H "X-API-Key: $KEY" localhost:8000/runs/<run_id>
     curl -H "X-API-Key: $KEY" localhost:8000/datasets/librispeech-test-clean/leaderboard
+
+    # one upload, one Audio row, two runs: baseline and the same config with a vocabulary
+    curl -H "X-API-Key: $KEY" -F file=@sample.wav \
+        -F terms='["Kwikseal","RX-40","LOTO","PTW"]' -F mode=prompt \
+        -F model_version=faster-whisper-tiny localhost:8000/scenarios/company
 
 ## Test
 
@@ -182,3 +190,27 @@ prompt tokens, so `run_baseline` refuses a longer list. Test set and scoring: `v
     python scripts/run_baseline.py --model faster-whisper-tiny --dataset vocab-tts --worker-concurrency 1 \
         --config '{"chunking":{"pack_segments":true},"decoding":{"language":"en"}}' --vocab vocab/terms.csv
     python -m scripts.score_terms <export without vocabulary> <export with it> --terms vocab/terms.csv
+
+### Company scenario tab
+
+The dashboard tab is the one-upload version of that comparison. It submits the file once to
+`POST /scenarios/company`; the service resolves both configs before storing the blob, creates one `Audio` row, and
+creates two `TranscriptionRun` rows that differ only by `decoding.vocabulary`. Both runs go through the existing
+queue and inference path. There is no new config field, no migration, and no second model wrapper.
+
+- Terms are a comma/newline list in the UI and a JSON array on the API (1–64 characters each, unique
+  case-insensitively, no commas). Mode, model, language and `pack_segments` match the benchmark controls.
+- The page needs a write API key for the POST; it is held in the tab and sent only as `X-API-Key`. The dashboard's
+  JSON endpoints remain read-only. Polling and run detail use the normal `/runs/{id}` endpoints.
+- `prompt` is the benchmarked mode. `hotwords` is available but has no committed comparison yet.
+- The cards highlight the terms in each transcript and count mentions. That is a visual check, not recall:
+  recall needs a reference transcript. Add one in the form to score both runs with WER.
+- If a prompt exceeds Whisper's 223-token limit, the API still queues the run (unlike `run_baseline.py`); the
+  tab shows the `vocab_truncated` warning from the profile. Use `hotwords` or fewer terms.
+
+The committed benchmark (`results/comparisons/vocab_tts_tiny.json`) used 418 TTS clips, `faster-whisper-tiny`,
+CPU int8, `language=en`, `pack_segments=true`, prompt mode and 49 terms (25 company + 24 librispeech). All-term
+recall went from 18.6% to 76.2% (+57.7 pp; 95% CI +52.6 to +62.8). The company group went from 22.2% to 81.9%
+and the acronym pattern from 52.3% to 84.1%. `PTW` and `RX-40` were already 83.3% without the vocabulary and are
+not individually significant; the significant acronym result is the aggregate pattern. False insertions went
+from 0.00 to 0.48 per 100 clips, and WER on non-term clips did not change significantly.

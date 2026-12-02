@@ -55,14 +55,26 @@ class AudioService:
     def submit_audio(self, user: User, filename: str, stream: BinaryIO,
                      model_version: str, config: dict, dataset_name: str | None = None,
                      reference_text: str | None = None) -> tuple[Audio, TranscriptionRun]:
+        audio, runs = self.submit_runs(user, filename, stream, model_version, [config],
+                                       dataset_name=dataset_name, reference_text=reference_text)
+        return audio, runs[0]
+
+    def submit_runs(self, user: User, filename: str, stream: BinaryIO, model_version: str,
+                    configs: list[dict], dataset_name: str | None = None,
+                    reference_text: str | None = None) -> tuple[Audio, list[TranscriptionRun]]:
+        """One upload, one Audio row, one run per config. All configs are resolved before the blob is stored, so a
+        bad config cannot leave an orphan file. Used by /audio (one config) and /scenarios/company (two configs:
+        the same run with and without a vocabulary)."""
         ext = os.path.splitext(filename or "")[1].lower()
         if ext not in ALLOWED_EXTENSIONS:
             raise UnsupportedFormat(f"extension {ext!r} not in {sorted(ALLOWED_EXTENSIONS)}")
         if model_version not in self.registry.names():
             raise UnknownModel(model_version)
-        try:  # validate before anything is stored
-            resolved_config, cfg_hash = resolve_run_config(
-                model_version, config, self.registry.options_model(model_version))
+        if not configs:
+            raise InvalidConfig([{"loc": ["config"], "msg": "at least one config is required", "type": "value_error"}])
+        try:  # validate every config before anything is stored
+            resolved = [resolve_run_config(model_version, config, self.registry.options_model(model_version))
+                        for config in configs]
         except ConfigInvalid as e:
             raise InvalidConfig(e.errors) from e
 
@@ -82,9 +94,10 @@ class AudioService:
         )
         if reference_text is not None:
             self.s.add(ReferenceTranscript(audio_id=audio.id, text=reference_text))
-        run = self.run_repo.add(audio.id, model_version, resolved_config, config_hash=cfg_hash)
+        runs = [self.run_repo.add(audio.id, model_version, resolved_config, config_hash=cfg_hash)
+                for resolved_config, cfg_hash in resolved]
         self.s.commit()
-        return audio, run
+        return audio, runs
 
     def _get_or_create_dataset(self, user: User, name: str) -> Dataset:
         ds = self.s.scalar(select(Dataset).where(Dataset.user_id == user.id, Dataset.name == name))

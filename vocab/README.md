@@ -26,3 +26,14 @@ speaker (`vocab/recordings/<name>/j014.m4a`), then
 
     python -m scripts.make_vocab_set --recordings vocab/recordings
     python -m scripts.import_librispeech --source data/vocab_set/real --dataset-name vocab-real
+
+## Trying one recording in the dashboard
+
+The **Company scenario** tab submits one file twice through the normal queue: once with no vocabulary and once
+with the terms and mode you enter. Both runs share one audio row and dataset, and the cards show the transcripts
+side by side with the terms highlighted. Enter an API key for the write; the dashboard token is read-only.
+
+Use `prompt` and the benchmark controls (`language=en`, pack VAD segments) to reproduce the test-set conditions.
+The tab is a quick visual check, not the benchmark: with no reference transcript it counts term mentions, while
+`scripts/score_terms.py` computes recall, false insertions and paired-bootstrap intervals from exports. Add a
+reference in the form if you want WER for that one file. `hotwords` mode is available but is not benchmarked yet.

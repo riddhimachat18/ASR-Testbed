@@ -9,6 +9,18 @@ class SubmitResponse(BaseModel):
     status: str
 
 
+class ScenarioRun(BaseModel):
+    label: str
+    run_id: str
+    status: str
+    config_hash: str | None = None
+
+
+class ScenarioSubmitResponse(BaseModel):
+    audio_id: str
+    runs: list[ScenarioRun]
+
+
 class RunStatusResponse(BaseModel):
     id: str
     audio_id: str
